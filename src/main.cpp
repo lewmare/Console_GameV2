@@ -1,38 +1,16 @@
 #include <Arduino.h>
 #include <U8g2lib.h>
 
+#include "Config/Config.h"
+
+#include "Input/InputManager.h"
+
+#include "Display/DisplayLogic.h"
+
 #include "Buzzer/BuzzerEngine.h"
 #include "Buzzer/BuzzerNote.h"
 
-U8G2_SH1106_128X64_NONAME_F_HW_I2C u8g2(U8G2_R0, U8X8_PIN_NONE); // OLED Display
-
 BuzzerEngine buzzer;
-
-// GENERAL VAR
-
-const uint8_t MIN_VAL = 0;
-const uint8_t MAX_VAL = 100;
-
-// OLED VAR
-
-uint8_t OLED_VAL = 0;
-
-// ROTARY VAR
-
-#define PIN_CLK 16
-#define PIN_DT 14
-
-const uint8_t db_ROTARY = 4;
-unsigned long lastTimeROTARY = 0;
-
-int counterPos = 0;
-
-byte lastAB_ROTARY;
-
-// BUZZER VAR
-
-#define PIN_BUZZER 17
-
 // Declaration
 
 void ReadRotary();
@@ -45,10 +23,7 @@ void setup() {
 
   buzzer.init(PIN_BUZZER, 100, 0);
 
-  pinMode(PIN_CLK, INPUT);
-  pinMode(PIN_DT, INPUT);
-
-  lastAB_ROTARY = (digitalRead(PIN_CLK) << 1) | digitalRead(PIN_DT);
+  initInputRotary(PIN_CLK,PIN_DT,PIN_SW);
 
   DrawDisplay(0);
 }
@@ -57,7 +32,6 @@ void loop() {
 
   buzzer.update();
 
-  ReadRotary();
   if (OLED_VAL != counterPos) {
 
     if (OLED_VAL < counterPos)
@@ -67,34 +41,6 @@ void loop() {
 
     OLED_VAL = counterPos;
     DrawDisplay(OLED_VAL);
-  }
-}
-
-void ReadRotary() {
-
-  unsigned long nowTime = millis();
-
-  if (nowTime - lastTimeROTARY >= db_ROTARY) {
-    lastTimeROTARY = nowTime;
-
-    byte nowAB_ROTARY = (digitalRead(PIN_CLK) << 1) | digitalRead(PIN_DT);
-
-    if (nowAB_ROTARY != lastAB_ROTARY) {
-
-      // LOGIC CHECKING
-      if ((lastAB_ROTARY == 0b00 && nowAB_ROTARY == 0b10) &&
-          counterPos < MAX_VAL) {
-        counterPos++;
-        Serial.print("Rotate Right >> ");
-        Serial.println(counterPos);
-      } else if ((lastAB_ROTARY == 0b00 && nowAB_ROTARY == 0b01) &&
-                 counterPos > MIN_VAL) {
-        counterPos--;
-        Serial.print("Rotate left << ");
-        Serial.println(counterPos);
-      }
-      lastAB_ROTARY = nowAB_ROTARY;
-    }
   }
 }
 
