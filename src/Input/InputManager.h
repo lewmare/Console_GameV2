@@ -11,8 +11,10 @@ struct RotaryEncoder {
 
 static RotaryEncoder encButton;
 
-static volatile int counterPos = 0;
-const uint8_t db = 2;
+volatile int counterPos = 0;
+const byte db = 2;
+
+int lastEncPos = 0;
 
 void ISR_ReadEncoder(){
     unsigned long nowTime = millis();
@@ -27,12 +29,8 @@ void ISR_ReadEncoder(){
       // LOGIC CHECKING
       if (encButton.lastAB_ROTARY == 0b00 && nowAB_ROTARY == 0b10){
         counterPos++;
-        Serial.print("Rotate Right >> ");
-        Serial.println(counterPos);
       } else if (encButton.lastAB_ROTARY == 0b00 && nowAB_ROTARY == 0b01) {
         counterPos--;
-        Serial.print("Rotate left << ");
-        Serial.println(counterPos);
       }
       encButton.lastAB_ROTARY = nowAB_ROTARY;
     }
@@ -49,7 +47,8 @@ void initInputRotary(uint8_t pinCLK, uint8_t pinDT, uint8_t pinSW){
 
     encButton.lastAB_ROTARY = (digitalRead(pinCLK) << 1) | digitalRead(pinDT);
 
-    attachInterrupt(digitalPinToInterrupt(pinCLK), ISR_ReadEncoder, FALLING);
+    attachInterrupt(digitalPinToInterrupt(pinCLK), ISR_ReadEncoder, CHANGE);
+    attachInterrupt(digitalPinToInterrupt(pinDT), ISR_ReadEncoder, CHANGE);
 
 };
 
