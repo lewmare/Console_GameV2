@@ -1,7 +1,13 @@
 #pragma once
 
+#include <stdio.h>
+
 #include "Display/Bitmap/AnimeEngine.h"
 #include "Display/Bitmap/BitmapData.h"
+#include "Display/Bitmap/BitmapFrame.h"
+
+
+BitmapAnim WifiScanAnim;
 
 int FindCenter(int x, int length = 128)
 {
@@ -31,6 +37,20 @@ public:
     void begin(DisplayState state) {
         _state = state;
         _u8g2.begin();
+
+        WifiScanAnim.init((const uint8_t *)WifiScanning_frames, 32, 32, WifiScanning_frames_COUNT, 21, 48, 8, ANIM_LOOP, ANIM_DIR_H, true, ANIM_MSB);
+    }
+
+    void RestartWifiAnimation()
+    {
+        WifiScanAnim.restart();
+    }
+
+    bool UpdateWifiAnimation()
+    {
+        const int previousFrame = WifiScanAnim.currentFrame();
+        WifiScanAnim.update();
+        return WifiScanAnim.currentFrame() != previousFrame;
     }
 
     void UpdateDisplay(){
@@ -45,6 +65,65 @@ public:
                 case Settings:
                     break;
             }
+        } while (_u8g2.nextPage());
+    }
+
+    void DrawMessagePage(const char *title, const char *line1,
+                         const char *line2, const char *line3)
+    {
+        _u8g2.firstPage();
+        do {
+            _u8g2.setFont(u8g2_font_6x10_tf);
+            _u8g2.drawStr(0, 10, title);
+            _u8g2.drawHLine(0, 14, 128);
+            _u8g2.drawStr(0, 28, line1);
+            _u8g2.drawStr(0, 40, line2);
+            _u8g2.drawStr(0, 52, line3);
+        } while (_u8g2.nextPage());
+    }
+
+    void DrawWifiPage(bool scanning, bool failed, int count, int selected,
+                      const char *ssid, int rssi)
+    {
+        _u8g2.firstPage();
+        do {
+
+            if (scanning) {
+
+                WifiScanAnim.draw(_u8g2);
+
+            } else if (failed) {
+
+                _u8g2.setFont(u8g2_font_6x10_tf);
+                _u8g2.drawStr(0, 10, "WiFi Scan");
+                _u8g2.drawHLine(0, 14, 128);
+
+                _u8g2.drawStr(0, 31, "Scan failed");
+            } else if (count == 0) {
+
+                _u8g2.setFont(u8g2_font_6x10_tf);
+                _u8g2.drawStr(0, 10, "WiFi Scan");
+                _u8g2.drawHLine(0, 14, 128);
+
+                _u8g2.drawStr(0, 31, "No networks found");
+            } else {
+
+                _u8g2.setFont(u8g2_font_6x10_tf);
+                _u8g2.drawStr(0, 10, "WiFi Scan");
+                _u8g2.drawHLine(0, 14, 128);
+
+                char networkNumber[16];
+                snprintf(networkNumber, sizeof(networkNumber), "%d/%d",
+                         selected + 1, count);
+                _u8g2.drawStr(0, 26, networkNumber);
+                _u8g2.drawUTF8(0, 39, ssid);
+
+                char signalStrength[20];
+                snprintf(signalStrength, sizeof(signalStrength), "Signal: %d dBm", rssi);
+                _u8g2.drawStr(0, 52, signalStrength);
+            }
+
+            _u8g2.drawStr(0, 63, "Press to return");
         } while (_u8g2.nextPage());
     }
 
@@ -77,6 +156,7 @@ public:
         _u8g2.setDrawColor(2);
         _u8g2.drawLine(125, 0, 125, 63);
         // rect 9
-        _u8g2.drawXBMP(7, 24, 2, 16, icon_wifi_bits);
+        _u8g2.drawFrame(4, 22, 20, 20);
+        _u8g2.drawXBMP(4, 22,20, 20, MenuAllArray[n]);
     }
 };

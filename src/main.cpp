@@ -13,13 +13,7 @@
 BuzzerEngine buzzer;
 OLEDManager oled;
 
-uint8_t modPositif(int value, int modulus) {
-  int remainder = value % modulus;
-  if (remainder < 0) {
-    remainder += modulus;
-  }
-  return static_cast<uint8_t>(remainder);
-}
+#include "Logic.h"
 
 void setup() {
   Serial.begin(115200);
@@ -28,6 +22,7 @@ void setup() {
 
   buzzer.init(PIN_BUZZER, 100, 0);
   initInputRotary(PIN_CLK,PIN_DT,PIN_SW);
+  initInputButton(PIN_BUTTON_1);
 
   oled.UpdateDisplay();
 }
@@ -35,13 +30,6 @@ void setup() {
 void loop() {
   buzzer.update();
 
-  indeksMenu = modPositif(getEncoderPos(), numOfMenu);
+  ConsoleLogic();
 
-  if (indeksMenu != prevIndeksMenu) {
-    prevIndeksMenu = indeksMenu;
-
-    buzzer.playOnceTone(NOTE_A6, 15);
-
-    oled.UpdateDisplay();
-  }
 }

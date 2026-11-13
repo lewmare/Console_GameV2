@@ -1,59 +1,106 @@
-#ifndef INPUT_MANAGER_H
-#define INPUT_MANAGER_H
+#pragma once
 
-struct RotaryEncoder {
-    uint8_t pin_CLK;
-    uint8_t pin_DT;
-    uint8_t pin_SW;
-    unsigned long lastTimeROTARY = 0;
-    byte lastAB_ROTARY;
-};
+#include <Arduino.h>
 
-static RotaryEncoder encButton;
+namespace InputManagerDetail
+{
 
-volatile int counterPos = 0;
-const byte db = 2;
+  struct RotaryEncoderState
+  {
+    uint8_t clkPin;
+    uint8_t dtPin;
+    uint8_t switchPin;
+    unsigned long lastChangeTime = 0;
+    byte lastAB = 0;
+  };
 
-int lastEncPos = 0;
+  static RotaryEncoderState rotaryEncoder;
+  static volatile int encoderPosition = 0;
+  constexpr unsigned long debounceIntervalMs = 2;
 
-void ISR_ReadEncoder(){
-    unsigned long nowTime = millis();
+  bool Button_1_Pressed = false;
+  static unsigned long lastButtonPressTime = 0;
+  static const unsigned long buttonDebounceIntervalMs = 300;
 
-  if (nowTime - encButton.lastTimeROTARY >= db) {
-    encButton.lastTimeROTARY = nowTime;
+} // namespace InputManagerDetail
 
-    byte nowAB_ROTARY = (digitalRead(encButton.pin_CLK) << 1) | digitalRead(encButton.pin_DT);
+static inline void ISR_ReadEncoder()
+{
+  using namespace InputManagerDetail;
 
-    if (nowAB_ROTARY != encButton.lastAB_ROTARY) {
+  const unsigned long now = millis();
+  if (now - rotaryEncoder.lastChangeTime < debounceIntervalMs)
+  {
+    return;
+  }
 
-      // LOGIC CHECKING
-      if (encButton.lastAB_ROTARY == 0b00 && nowAB_ROTARY == 0b10){
-        counterPos++;
-      } else if (encButton.lastAB_ROTARY == 0b00 && nowAB_ROTARY == 0b01) {
-        counterPos--;
-      }
-      encButton.lastAB_ROTARY = nowAB_ROTARY;
+  rotaryEncoder.lastChangeTime = now;
+  const byte currentAB =
+      (digitalRead(rotaryEncoder.clkPin) << 1) | digitalRead(rotaryEncoder.dtPin);
+
+  if (currentAB != rotaryEncoder.lastAB)
+  {
+    if (rotaryEncoder.lastAB == 0b00 && currentAB == 0b10)
+    {
+      ++encoderPosition;
     }
+    else if (rotaryEncoder.lastAB == 0b00 && currentAB == 0b01)
+    {
+      --encoderPosition;
+    }
+
+    rotaryEncoder.lastAB = currentAB;
   }
 }
 
-void initInputRotary(uint8_t pinCLK, uint8_t pinDT, uint8_t pinSW){
-    encButton.pin_CLK  = pinCLK;
-    encButton.pin_DT = pinDT;
-    encButton.pin_SW = pinSW;
+static inline void initInputRotary(uint8_t pinCLK, uint8_t pinDT, uint8_t pinSW)
+{
+  using namespace InputManagerDetail;
 
-    pinMode(pinCLK, INPUT);
-    pinMode(pinDT, INPUT);
+  rotaryEncoder.clkPin = pinCLK;
+  rotaryEncoder.dtPin = pinDT;
+  rotaryEncoder.switchPin = pinSW;
 
-    encButton.lastAB_ROTARY = (digitalRead(pinCLK) << 1) | digitalRead(pinDT);
+  pinMode(pinCLK, INPUT);
+  pinMode(pinDT, INPUT);
 
-    attachInterrupt(digitalPinToInterrupt(pinCLK), ISR_ReadEncoder, CHANGE);
-    attachInterrupt(digitalPinToInterrupt(pinDT), ISR_ReadEncoder, CHANGE);
+  rotaryEncoder.lastAB = (digitalRead(pinCLK) << 1) | digitalRead(pinDT);
 
-};
+  attachInterrupt(digitalPinToInterrupt(pinCLK), ISR_ReadEncoder, CHANGE);
+  attachInterrupt(digitalPinToInterrupt(pinDT), ISR_ReadEncoder, CHANGE);
+}
 
-int getEncoderPos() {
-    return counterPos;
-};
+static inline int getEncoderPos()
+{
+  return InputManagerDetail::encoderPosition;
+}
 
-#endif 
+static inline void initInputButton(uint8_t pinButton)
+{
+  pinMode(pinButton, INPUT);
+}
+
+static inline void ButtonUpdate(uint8_t pinButton, void (*callback)())
+{
+
+  using namespace InputManagerDetail;
+
+  unsigned long now = millis();
+  if (now - lastButtonPressTime < buttonDebounceIntervalMs)
+  {
+    return;
+  }
+
+  bool currentState = digitalRead(pinButton) == LOW;
+
+  if (currentState == LOW && !Button_1_Pressed)
+  {
+    Button_1_Pressed = true;
+  }
+
+  if (currentState == HIGH && Button_1_Pressed)
+  {
+    Button_1_Pressed = false;
+    callback();
+  }
+}
