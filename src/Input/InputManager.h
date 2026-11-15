@@ -1,56 +1,177 @@
 #pragma once
 
 #include <Arduino.h>
+#include <stdint.h>
+
+namespace InputManager
+{
+
+  struct ButtonEvents
+  {
+    bool pressed = false;
+    bool released = false;
+    bool shortPress = false;
+    bool longPress = false;
+  };
+
+  static ButtonEvents buttonEvents;
+
+  class Button
+  {
+  public:
+    void begin(uint8_t pin, bool activeLow = true, uint32_t debounceMs = 25,
+               uint32_t longPressMs = 1000, bool useInternalPullup = false)
+    {
+      pin_ = pin;
+      activeLow_ = activeLow;
+      debounceMs_ = debounceMs;
+      longPressMs_ = longPressMs;
+      initialized_ = true;
+
+      pinMode(pin_, useInternalPullup ? INPUT_PULLUP : INPUT);
+
+      const uint32_t now = millis();
+      rawPressed_ = readPressed();
+      stablePressed_ = rawPressed_;
+      rawChangedAt_ = now;
+      pressedAt_ = stablePressed_ ? now : 0;
+      longPressSent_ = false;
+    }
+
+    ButtonEvents update()
+    {
+      ButtonEvents events;
+      if (!initialized_)
+      {
+        return events;
+      }
+
+      const uint32_t now = millis();
+      const bool currentRawState = readPressed();
+      if (currentRawState != rawPressed_)
+      {
+        rawPressed_ = currentRawState;
+        rawChangedAt_ = now;
+      }
+
+      if (rawPressed_ != stablePressed_ &&
+          now - rawChangedAt_ >= debounceMs_)
+      {
+        stablePressed_ = rawPressed_;
+        if (stablePressed_)
+        {
+          pressedAt_ = now;
+          longPressSent_ = false;
+          events.pressed = true;
+        }
+        else
+        {
+          events.released = true;
+          events.shortPress = !longPressSent_;
+        }
+      }
+
+      if (stablePressed_ && !longPressSent_ &&
+          now - pressedAt_ >= longPressMs_)
+      {
+        longPressSent_ = true;
+        events.longPress = true;
+      }
+
+      return events;
+    }
+
+    bool isPressed() const
+    {
+      return stablePressed_;
+    }
+
+    bool isInitialized() const
+    {
+      return initialized_;
+    }
+
+    uint8_t pin() const
+    {
+      return pin_;
+    }
+
+  private:
+    bool readPressed() const
+    {
+      const int level = digitalRead(pin_);
+      return activeLow_ ? level == LOW : level == HIGH;
+    }
+
+    uint8_t pin_ = 0;
+    bool activeLow_ = true;
+    bool initialized_ = false;
+    bool rawPressed_ = false;
+    bool stablePressed_ = false;
+    bool longPressSent_ = false;
+    uint32_t debounceMs_ = 25;
+    uint32_t longPressMs_ = 1000;
+    uint32_t rawChangedAt_ = 0;
+    uint32_t pressedAt_ = 0;
+  };
+
+} // namespace InputManager
 
 namespace InputManagerDetail
 {
 
   struct RotaryEncoderState
   {
-    uint8_t clkPin;
-    uint8_t dtPin;
-    uint8_t switchPin;
-    unsigned long lastChangeTime = 0;
-    byte lastAB = 0;
+    uint8_t clkPin = 0;
+    uint8_t dtPin = 0;
+    uint8_t switchPin = 0;
+    uint8_t lastAB = 0;
+    int8_t transitionSum = 0;
+    bool initialized = false;
   };
 
   static RotaryEncoderState rotaryEncoder;
-  static volatile int encoderPosition = 0;
-  constexpr unsigned long debounceIntervalMs = 2;
+  static volatile int32_t encoderPosition = 0;
+  static int32_t lastEncoderPosition = 0;
+  static portMUX_TYPE encoderMux = portMUX_INITIALIZER_UNLOCKED;
 
-  bool Button_1_Pressed = false;
-  static unsigned long lastButtonPressTime = 0;
-  static const unsigned long buttonDebounceIntervalMs = 300;
+  static constexpr int8_t encoderTransitionTable[16] = {
+      0, -1, 1, 0,
+      1, 0, 0, -1,
+      -1, 0, 0, 1,
+      0, 1, -1, 0};
+
+  static InputManager::Button primaryButton;
 
 } // namespace InputManagerDetail
 
-static inline void ISR_ReadEncoder()
+static void ISR_ReadEncoder()
 {
   using namespace InputManagerDetail;
 
-  const unsigned long now = millis();
-  if (now - rotaryEncoder.lastChangeTime < debounceIntervalMs)
+  const uint8_t currentAB = static_cast<uint8_t>(
+      (digitalRead(rotaryEncoder.clkPin) << 1) |
+      digitalRead(rotaryEncoder.dtPin));
+
+  portENTER_CRITICAL_ISR(&encoderMux);
+  const uint8_t previousAB = rotaryEncoder.lastAB;
+  rotaryEncoder.lastAB = currentAB;
+
+  const uint8_t transitionIndex =
+      static_cast<uint8_t>((previousAB << 2) | currentAB);
+  rotaryEncoder.transitionSum += encoderTransitionTable[transitionIndex];
+
+  if (rotaryEncoder.transitionSum >= 4)
   {
-    return;
+    ++encoderPosition;
+    rotaryEncoder.transitionSum = 0;
   }
-
-  rotaryEncoder.lastChangeTime = now;
-  const byte currentAB =
-      (digitalRead(rotaryEncoder.clkPin) << 1) | digitalRead(rotaryEncoder.dtPin);
-
-  if (currentAB != rotaryEncoder.lastAB)
+  else if (rotaryEncoder.transitionSum <= -4)
   {
-    if (rotaryEncoder.lastAB == 0b00 && currentAB == 0b10)
-    {
-      ++encoderPosition;
-    }
-    else if (rotaryEncoder.lastAB == 0b00 && currentAB == 0b01)
-    {
-      --encoderPosition;
-    }
-
-    rotaryEncoder.lastAB = currentAB;
+    --encoderPosition;
+    rotaryEncoder.transitionSum = 0;
   }
+  portEXIT_CRITICAL_ISR(&encoderMux);
 }
 
 static inline void initInputRotary(uint8_t pinCLK, uint8_t pinDT, uint8_t pinSW)
@@ -63,8 +184,10 @@ static inline void initInputRotary(uint8_t pinCLK, uint8_t pinDT, uint8_t pinSW)
 
   pinMode(pinCLK, INPUT);
   pinMode(pinDT, INPUT);
-
-  rotaryEncoder.lastAB = (digitalRead(pinCLK) << 1) | digitalRead(pinDT);
+  rotaryEncoder.lastAB = static_cast<uint8_t>(
+      (digitalRead(pinCLK) << 1) | digitalRead(pinDT));
+  rotaryEncoder.transitionSum = 0;
+  rotaryEncoder.initialized = true;
 
   attachInterrupt(digitalPinToInterrupt(pinCLK), ISR_ReadEncoder, CHANGE);
   attachInterrupt(digitalPinToInterrupt(pinDT), ISR_ReadEncoder, CHANGE);
@@ -72,35 +195,86 @@ static inline void initInputRotary(uint8_t pinCLK, uint8_t pinDT, uint8_t pinSW)
 
 static inline int getEncoderPos()
 {
-  return InputManagerDetail::encoderPosition;
-}
-
-static inline void initInputButton(uint8_t pinButton)
-{
-  pinMode(pinButton, INPUT);
-}
-
-static inline void ButtonUpdate(uint8_t pinButton, void (*callback)())
-{
-
   using namespace InputManagerDetail;
 
-  unsigned long now = millis();
-  if (now - lastButtonPressTime < buttonDebounceIntervalMs)
+  portENTER_CRITICAL(&encoderMux);
+  const int32_t position = encoderPosition;
+  portEXIT_CRITICAL(&encoderMux);
+  return static_cast<int>(position);
+}
+
+static inline int getEncoderDirection()
+{
+  using namespace InputManagerDetail;
+
+  const int32_t currentPosition = getEncoderPos();
+  int direction = 0;
+  if (currentPosition > lastEncoderPosition)
   {
-    return;
+    direction = 1;
+  }
+  else if (currentPosition < lastEncoderPosition)
+  {
+    direction = -1;
   }
 
-  bool currentState = digitalRead(pinButton) == LOW;
+  lastEncoderPosition = currentPosition;
+  return direction;
+}
 
-  if (currentState == LOW && !Button_1_Pressed)
+static inline void resetEncoderPos()
+{
+  using namespace InputManagerDetail;
+
+  portENTER_CRITICAL(&encoderMux);
+  encoderPosition = 0;
+  rotaryEncoder.transitionSum = 0;
+  if (rotaryEncoder.initialized)
   {
-    Button_1_Pressed = true;
+    rotaryEncoder.lastAB = static_cast<uint8_t>(
+        (digitalRead(rotaryEncoder.clkPin) << 1) |
+        digitalRead(rotaryEncoder.dtPin));
+  }
+  else
+  {
+    rotaryEncoder.lastAB = 0;
+  }
+  portEXIT_CRITICAL(&encoderMux);
+  lastEncoderPosition = 0;
+}
+
+static inline void initInputButton(uint8_t pinButton, bool activeLow = true,
+                                   uint32_t debounceMs = 25,
+                                   uint32_t longPressMs = 1000,
+                                   bool useInternalPullup = false)
+{
+  InputManagerDetail::primaryButton.begin(
+      pinButton, activeLow, debounceMs, longPressMs, useInternalPullup);
+}
+
+static inline InputManager::ButtonEvents updateInputButton(
+    InputManager::Button &button)
+{
+  return button.update();
+}
+
+static inline void ButtonUpdate(uint8_t pinButton, void (*callback)() = nullptr,
+                                void (*longPressCallback)() = nullptr)
+{
+  using namespace InputManagerDetail;
+
+  if (!primaryButton.isInitialized() || primaryButton.pin() != pinButton)
+  {
+    primaryButton.begin(pinButton);
   }
 
-  if (currentState == HIGH && Button_1_Pressed)
+  InputManager::buttonEvents = primaryButton.update();
+  if (InputManager::buttonEvents.shortPress && callback != nullptr)
   {
-    Button_1_Pressed = false;
     callback();
+  }
+  if (InputManager::buttonEvents.longPress && longPressCallback != nullptr)
+  {
+    longPressCallback();
   }
 }

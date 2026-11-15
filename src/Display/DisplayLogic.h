@@ -1,13 +1,9 @@
 #pragma once
 
-#include <stdio.h>
-
-#include "Display/Bitmap/AnimeEngine.h"
-#include "Display/Bitmap/BitmapData.h"
-#include "Display/Bitmap/BitmapFrame.h"
-
-
 BitmapAnim WifiScanAnim;
+
+BitmapAnim IRCaptureAnim;
+BitmapAnim IRSendingAnim;
 
 int FindCenter(int x, int length = 128)
 {
@@ -24,107 +20,151 @@ enum DisplayState
 class OLEDManager
 {
 private:
-
-    U8G2_SH1106_128X64_NONAME_2_HW_I2C _u8g2; // OLED Display
+    U8G2_SH1106_128X64_NONAME_F_HW_I2C _u8g2; // OLED Display
 
     DisplayState _state;
 
 public:
-    OLEDManager() : _u8g2(U8G2_R0, /* reset=*/ U8X8_PIN_NONE) {
+    OLEDManager() : _u8g2(U8G2_R0, /* reset=*/U8X8_PIN_NONE)
+    {
         _state = Menu;
     }
 
-    void begin(DisplayState state) {
+    void begin(DisplayState state)
+    {
         _state = state;
         _u8g2.begin();
+        _u8g2.setBusClock(800000);
 
         WifiScanAnim.init((const uint8_t *)WifiScanning_frames, 32, 32, WifiScanning_frames_COUNT, 21, 48, 8, ANIM_LOOP, ANIM_DIR_H, true, ANIM_MSB);
+        IRCaptureAnim.init((const uint8_t *)IRCapture_frames, 32, 32, IRCapture_frames_COUNT, 21, 48, 8, ANIM_LOOP, ANIM_DIR_H, true, ANIM_MSB);
+        IRSendingAnim.init((const uint8_t *)IRSending_frames, 32, 32, IRSending_frames_COUNT, 21, 48, 8, ANIM_LOOP, ANIM_DIR_H, true, ANIM_MSB);
     }
 
-    void RestartWifiAnimation()
+    void UpdateDisplay()
     {
-        WifiScanAnim.restart();
-    }
-
-    bool UpdateWifiAnimation()
-    {
-        const int previousFrame = WifiScanAnim.currentFrame();
-        WifiScanAnim.update();
-        return WifiScanAnim.currentFrame() != previousFrame;
-    }
-
-    void UpdateDisplay(){
         _u8g2.firstPage();
-        do {
-            switch (_state) {
-                case Menu:
-                    DrawMenu(indeksMenu);
-                    break;
-                case Game:
-                    break;
-                case Settings:
-                    break;
+        do
+        {
+            switch (_state)
+            {
+            case Menu:
+                DrawMenu(indeksMenu);
+                break;
+            case Game:
+                break;
+            case Settings:
+                break;
             }
         } while (_u8g2.nextPage());
     }
 
     void DrawMessagePage(const char *title, const char *line1,
-                         const char *line2, const char *line3)
+                         const char *line2 = nullptr, const char *line3 = nullptr)
     {
         _u8g2.firstPage();
-        do {
+        do
+        {
             _u8g2.setFont(u8g2_font_6x10_tf);
             _u8g2.drawStr(0, 10, title);
             _u8g2.drawHLine(0, 14, 128);
             _u8g2.drawStr(0, 28, line1);
-            _u8g2.drawStr(0, 40, line2);
-            _u8g2.drawStr(0, 52, line3);
+
+            if (line2 != nullptr)
+            {
+                _u8g2.drawStr(0, 40, line2);
+            }
+            if (line3 != nullptr)
+            {
+                _u8g2.drawStr(0, 52, line3);
+            }
         } while (_u8g2.nextPage());
     }
 
-    void DrawWifiPage(bool scanning, bool failed, int count, int selected,
-                      const char *ssid, int rssi)
+    // member class
+    const BitmapAnim *_lastAnim = nullptr;
+    char _lastLine[24] = "";
+    char _lastHint[32] = "";
+
+    void InvalidateAnimCache() { _lastAnim = nullptr; }
+
+    void DrawMassagePageWithAnim(const char *line1, const char *hint, BitmapAnim &anime)
+    {
+        const bool frameChanged = anime.update();
+        const bool fullRedraw = (&anime != _lastAnim) ||
+                                strcmp(line1, _lastLine) != 0 ||
+                                strcmp(hint, _lastHint) != 0;
+
+        if (fullRedraw)
+        {
+            _lastAnim = &anime;
+            strlcpy(_lastLine, line1, sizeof(_lastLine));
+            strlcpy(_lastHint, hint, sizeof(_lastHint));
+
+            _u8g2.clearBuffer();
+            anime.draw(_u8g2);
+            _u8g2.setFont(u8g2_font_haxrcorp4089_tr);
+            _u8g2.drawStr(FindCenter(_u8g2.getStrWidth(line1)), 54, line1);
+            _u8g2.setFont(u8g2_font_4x6_tr);
+            _u8g2.drawStr(FindCenter(_u8g2.getStrWidth(hint)), 63, hint);
+            _u8g2.sendBuffer(); // penuh, hanya saat teks berubah
+        }
+        else if (frameChanged)
+        {
+            _u8g2.setDrawColor(0);
+            _u8g2.drawBox(48, 8, 32, 32); // hapus area animasi (x=48, y=8, 32x32)
+            _u8g2.setDrawColor(1);
+            anime.draw(_u8g2);
+            _u8g2.updateDisplayArea(6, 1, 4, 4); // hanya 16 tile: ±5 ms, bukan 30 ms
+        }
+    }
+
+    void DrawIRMenuPage(int selectedIndex)
     {
         _u8g2.firstPage();
-        do {
+        do
+        {
+            _u8g2.setFontMode(1);
+            _u8g2.setBitmapMode(1);
 
-            if (scanning) {
+            _u8g2.setDrawColor(1);
 
-                WifiScanAnim.draw(_u8g2);
+            _u8g2.drawBox(selectedIndex == 0 ? 0 : 64, 0, 64, 63);
 
-            } else if (failed) {
+            if (selectedIndex == 0)
+                _u8g2.drawXBM(64, 0, 18, 63, Ir_image_SelectedOutline_L_bits);
+            else
+                _u8g2.drawXBM(46, 0, 18, 63, Ir_image_SelectedOutline_R_bits);
 
-                _u8g2.setFont(u8g2_font_6x10_tf);
-                _u8g2.drawStr(0, 10, "WiFi Scan");
-                _u8g2.drawHLine(0, 14, 128);
+            _u8g2.setDrawColor(2);
 
-                _u8g2.drawStr(0, 31, "Scan failed");
-            } else if (count == 0) {
+            _u8g2.drawXBM(20, 12, 26, 32, Ir_image_Capture_Icon_bits);
+            _u8g2.drawXBM(81, 12, 32, 32, Ir_image_Send_Icon_bits);
 
-                _u8g2.setFont(u8g2_font_6x10_tf);
-                _u8g2.drawStr(0, 10, "WiFi Scan");
-                _u8g2.drawHLine(0, 14, 128);
+            _u8g2.setFont(u8g2_font_6x12_tr);
+            _u8g2.drawStr(13, 56, "Capture");
 
-                _u8g2.drawStr(0, 31, "No networks found");
-            } else {
+            _u8g2.drawStr(85, 57, "Send");
 
-                _u8g2.setFont(u8g2_font_6x10_tf);
-                _u8g2.drawStr(0, 10, "WiFi Scan");
-                _u8g2.drawHLine(0, 14, 128);
+            _u8g2.setDrawColor(1);
 
-                char networkNumber[16];
-                snprintf(networkNumber, sizeof(networkNumber), "%d/%d",
-                         selected + 1, count);
-                _u8g2.drawStr(0, 26, networkNumber);
-                _u8g2.drawUTF8(0, 39, ssid);
-
-                char signalStrength[20];
-                snprintf(signalStrength, sizeof(signalStrength), "Signal: %d dBm", rssi);
-                _u8g2.drawStr(0, 52, signalStrength);
-            }
-
-            _u8g2.drawStr(0, 63, "Press to return");
         } while (_u8g2.nextPage());
+    }
+
+    void DrawIRPage(const char *slotLabel, const char *slotDescription, const char *hint, const bool SendORCapture = true)
+    {
+
+        char line1[24];
+        snprintf(line1, sizeof(line1), "Slot %s: %s",
+                 slotLabel,
+                 slotDescription);
+
+        DrawMassagePageWithAnim(line1, hint, SendORCapture ? IRCaptureAnim : IRSendingAnim);
+    }
+
+    void DrawWifiPage(const char *label)
+    {
+        DrawMassagePageWithAnim(label, " ", WifiScanAnim);
     }
 
     void DrawMenu(int n)
@@ -157,6 +197,6 @@ public:
         _u8g2.drawLine(125, 0, 125, 63);
         // rect 9
         _u8g2.drawFrame(4, 22, 20, 20);
-        _u8g2.drawXBMP(4, 22,20, 20, MenuAllArray[n]);
+        _u8g2.drawXBMP(4, 22, 20, 20, MenuAllArray[n]);
     }
 };

@@ -1,35 +1,41 @@
 #include <Arduino.h>
-#include <U8g2lib.h>
 
-#include "Config/Config.h"
-
-#include "Input/InputManager.h"
-
-#include "Display/DisplayLogic.h"
-
-#include "Buzzer/BuzzerEngine.h"
-#include "Buzzer/BuzzerNote.h"
+#include "Include.h"
 
 BuzzerEngine buzzer;
 OLEDManager oled;
 
+#include "IR/IR_Manager.h"
+#include "IR/IR_Clone.h"
+
 #include "Logic.h"
 
-void setup() {
+void setup()
+{
   Serial.begin(115200);
 
   oled.begin(Menu);
 
   buzzer.init(PIN_BUZZER, 100, 0);
-  initInputRotary(PIN_CLK,PIN_DT,PIN_SW);
+  initInputRotary(PIN_CLK, PIN_DT, PIN_SW);
   initInputButton(PIN_BUTTON_1);
+
+  initIR(PIN_IR_RX, PIN_IR_TX);
+
+  WiFi.mode(WIFI_STA);
+  WiFi.disconnect();
 
   oled.UpdateDisplay();
 }
 
-void loop() {
+void loop()
+{
   buzzer.update();
 
-  ConsoleLogic();
+  //static uint32_t last = micros();
+  //uint32_t t = micros();
+  //Serial.printf("loop: %lu us\n", t - last);
+  //last = t;
 
+  ConsoleLogic();
 }

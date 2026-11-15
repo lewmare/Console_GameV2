@@ -173,16 +173,16 @@ public:
     AnimState state() const { return _state; }
 
     // ── update() — panggil sekali per loop() ────────────────────
-    void update()
+    bool update()
     {
         if (_state != ANIM_STATE_PLAYING)
-            return;
+            return false;
         if (_fps == 0)
-            return;
+            return false;
 
         unsigned long now = millis();
         if (now - _lastTick < _frameMs)
-            return;
+            return false;
         _lastTick = now;
 
         switch (_type)
@@ -203,6 +203,7 @@ public:
             _tickRevealV();
             break;
         }
+        return true;
     }
 
     // ── draw() — gambar frame saat ini ke display ────────────────

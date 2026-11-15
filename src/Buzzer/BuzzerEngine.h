@@ -16,6 +16,7 @@ struct BuzzerEngine {
   int singleMelody[1], singleDuration[1];
   unsigned long lastTime;
   BuzzerState state;
+  bool buzzerEnabled = true;
 
   void init(int p, int v, int s);
   void play(const int *m, const int *d, int len);
@@ -42,6 +43,11 @@ void BuzzerEngine::init(int p, int v, int s = 0) {
 }
 
 void BuzzerEngine::play(const int *m, const int *d, int len) {
+
+  if (!buzzerEnabled) {
+    return;
+  }
+
   melody = m;
   duration = d;
   length = len;

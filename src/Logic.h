@@ -1,125 +1,244 @@
 #ifndef LOGIC_H
 #define LOGIC_H
 
-#include <WiFi.h>
+namespace ConsoleLogicDetail
+{
 
-static inline uint8_t modPositif(int value, int modulus) {
-  int remainder = value % modulus;
-  if (remainder < 0) {
-    remainder += modulus;
+  enum class Page
+  {
+    Menu,
+    WifiScan,
+    IrClone,
+    Distance,
+    Settings
+  };
+
+  static Page activePage = Page::Menu;
+  static int encoderOrigin = 0;
+  static bool soundEnabled = true;
+  static unsigned long lastWifiDisplayAt = 0;
+  static bool wifiDisplayHasDrawn = false;
+
+  static inline void finishWifiScan(int result, unsigned long now)
+  {
+    if (result >= 0)
+    {
+      wifiTotalNetworkCount = result;
+      wifiNetworkCount =
+          result < WIFI_MAX_NETWORKS ? result : WIFI_MAX_NETWORKS;
+
+      for (int i = 0; i < wifiNetworkCount; ++i)
+      {
+        const String ssid = WiFi.SSID(i);
+        if (ssid.length() == 0)
+        {
+          snprintf(wifiSSID[i], sizeof(wifiSSID[i]), "<hidden>");
+        }
+        else
+        {
+          ssid.toCharArray(wifiSSID[i], sizeof(wifiSSID[i]));
+        }
+        wifiRSSI[i] = WiFi.RSSI(i);
+      }
+
+      if (wifiNetworkCount > 0)
+      {
+        buzzer.playOnceTone(1000, 50);
+      }
+      Serial.printf("[WiFi] Scan complete: %d found, storing %d\n",
+                    wifiTotalNetworkCount, wifiNetworkCount);
+    }
+    else
+    {
+      wifiNetworkCount = -1;
+      wifiTotalNetworkCount = 0;
+      Serial.printf("[WiFi] Scan failed: %d\n", result);
+    }
+
+    WiFi.scanDelete();
+    lastWifiScan = now;
+    wifiScanState = WIFI_DONE;
+    wifiDisplayHasDrawn = false;
   }
-  return static_cast<uint8_t>(remainder);
-}
 
-namespace ConsoleLogicDetail {
+  static inline void drawWifiPage()
+  {
+    const unsigned long now = millis();
+    if (wifiDisplayHasDrawn && now - lastWifiDisplayAt < 250)
+    {
+      return;
+    }
 
-enum class Page {
-  Menu,
-  WifiScan,
-  IrClone,
-  Distance,
-  Settings
-};
+    wifiDisplayHasDrawn = true;
+    lastWifiDisplayAt = now;
 
-static Page activePage = Page::Menu;
-static int encoderOrigin = 0;
-static bool soundEnabled = true;
-static bool wifiScanning = false;
-static bool wifiScanFailed = false;
-static int wifiNetworkCount = 0;
-static int selectedNetwork = 0;
-static bool wifiDisplayValid = false;
-static bool lastDisplayedScanning = false;
-static bool lastDisplayedFailed = false;
-static int lastDisplayedCount = -1;
-static int lastDisplayedSelection = -1;
+    switch (wifiScanState)
+    {
+    case WIFI_IDLE:
+    case WIFI_SCANNING:
+    {
+      // Animated progress indicator (dots)
+      unsigned long elapsed = millis() - scanStartTime;
+      int dotCount = (elapsed / 400) % 4;
+      char scanMsg[20];
+      snprintf(scanMsg, sizeof(scanMsg), "Scanning%s",
+               dotCount == 0 ? "." : dotCount == 1 ? ".."
+                                 : dotCount == 2   ? "..."
+                                                   : "....");
 
+      oled.DrawWifiPage(scanMsg);
+      break;
+    }
 
-static inline void drawWifiPage() {
-  const bool animationFrameChanged =
-      wifiScanning && oled.UpdateWifiAnimation();
+    case WIFI_DONE:
+    {
+      // Display scan results
 
-  if (wifiScanning) {
-    const int result = WiFi.scanComplete();
-    if (result >= 0) {
-      wifiScanning = false;
-      wifiNetworkCount = result;
-      selectedNetwork = 0;
-    } else if (result == WIFI_SCAN_FAILED) {
-      wifiScanning = false;
-      wifiScanFailed = true;
+      if (wifiNetworkCount < 0)
+      {
+        oled.DrawMessagePage("Wifi Scan", "Scan Error");
+      }
+      else if (wifiNetworkCount == 0)
+      {
+        oled.DrawMessagePage("Wifi Scan", "No Network Found");
+      }
+      else
+      {
+        const int WiFi_Indeks =
+            getNavPos_BasedOnEncoder(getEncoderPos(), encoderOrigin,
+                                     wifiNetworkCount);
+        const char *networkName = wifiSSID[WiFi_Indeks];
+
+        char signaldb[24];
+        snprintf(signaldb, sizeof(signaldb), "Signal: %d dBm",
+                 wifiRSSI[WiFi_Indeks]);
+
+        char buff[20];
+        snprintf(buff, sizeof(buff), "AP %d/%d",
+                 WiFi_Indeks + 1, wifiTotalNetworkCount);
+
+        oled.DrawMessagePage("Wifi Scan", buff, networkName, signaldb);
+      }
+      break;
+    }
     }
   }
 
-  if (!wifiScanning && !wifiScanFailed && wifiNetworkCount > 0) {
-    selectedNetwork =
-        modPositif(getEncoderPos() - encoderOrigin, wifiNetworkCount);
+  static inline void startWifiScan()
+  {
+    unsigned long now = millis();
+
+    switch (wifiScanState)
+    {
+    case WIFI_IDLE:
+      if (now - lastWifiScan >= WIFI_SCAN_INTERVAL || lastWifiScan == 0)
+      {
+        WiFi.mode(WIFI_STA);
+        scanStartTime = now;
+        wifiDisplayHasDrawn = false;
+
+        const int result = WiFi.scanNetworks(true, true, false, 300, 0);
+        if (result == WIFI_SCAN_RUNNING)
+        {
+          wifiScanState = WIFI_SCANNING;
+          Serial.println("[WiFi] Scan started (all channels)");
+        }
+        else
+        {
+          finishWifiScan(result, now);
+        }
+      }
+      break;
+
+    case WIFI_SCANNING:
+    {
+      const int result = WiFi.scanComplete();
+
+      if (result == WIFI_SCAN_RUNNING)
+      {
+        if (now - scanStartTime > WIFI_SCAN_TIMEOUT_MS)
+        {
+          WiFi.scanDelete();
+          wifiNetworkCount = -1;
+          wifiTotalNetworkCount = 0;
+          lastWifiScan = now;
+          wifiScanState = WIFI_DONE;
+          wifiDisplayHasDrawn = false;
+          Serial.println("[WiFi] Scan timeout - will retry");
+        }
+        break;
+      }
+
+      finishWifiScan(result, now);
+      break;
+    }
+
+    case WIFI_DONE:
+      if (now - lastWifiScan >= WIFI_SCAN_INTERVAL)
+      {
+        wifiScanState = WIFI_IDLE;
+      }
+      break;
+    }
   }
 
-  if (wifiDisplayValid &&
-      !animationFrameChanged &&
-      lastDisplayedScanning == wifiScanning &&
-      lastDisplayedFailed == wifiScanFailed &&
-      lastDisplayedCount == wifiNetworkCount &&
-      lastDisplayedSelection == selectedNetwork) {
-    return;
+  static inline void returnToMenu()
+  {
+    if (activePage == Page::WifiScan)
+    {
+      if (wifiScanState == WIFI_SCANNING)
+      {
+        WiFi.scanDelete();
+      }
+      wifiScanState = WIFI_IDLE;
+      wifiNetworkCount = 0;
+      wifiTotalNetworkCount = 0;
+      lastWifiScan = 0;
+      wifiDisplayHasDrawn = false;
+
+      irMenuData.lastSelectedMenuIndex = -1;
+    }
+
+    activePage = Page::Menu;
+    oled.UpdateDisplay();
   }
 
-  wifiDisplayValid = true;
-  lastDisplayedScanning = wifiScanning;
-  lastDisplayedFailed = wifiScanFailed;
-  lastDisplayedCount = wifiNetworkCount;
-  lastDisplayedSelection = selectedNetwork;
+  static inline void handleButtonShortPress()
+  {
 
-  if (!wifiScanning && !wifiScanFailed && wifiNetworkCount > 0) {
-    const String ssid = WiFi.SSID(selectedNetwork);
-    oled.DrawWifiPage(false, false, wifiNetworkCount, selectedNetwork,
-                      ssid.c_str(), WiFi.RSSI(selectedNetwork));
-  } else {
-    oled.DrawWifiPage(wifiScanning, wifiScanFailed, wifiNetworkCount,
-                      selectedNetwork, "", 0);
-  }
-}
+    if (activePage != Page::Menu && activePage != Page::IrClone)
+    {
+      resetEncoderPos();
+      returnToMenu();
+      return;
+    }
 
-static inline void startWifiScan() {
-  WiFi.mode(WIFI_STA);
-  WiFi.scanDelete();
+    if (activePage == Page::IrClone)
+    {
+      if (!irMenuData.onCaptureOrSend)
+      {
+        irMenuData.onCaptureOrSend = true;
+        irMenuData.textDirty = true;
+        InputManager::buttonEvents.shortPress = false;
+      }
 
-  const int result = WiFi.scanNetworks(true);
-  wifiScanning = result == WIFI_SCAN_RUNNING;
-  wifiScanFailed = result == WIFI_SCAN_FAILED;
-  wifiNetworkCount = result >= 0 ? result : 0;
-  selectedNetwork = 0;
-  wifiDisplayValid = false;
-  oled.RestartWifiAnimation();
-}
+      return;
+    }
 
-static inline void returnToMenu() {
-  if (activePage == Page::WifiScan) {
-    WiFi.scanDelete();
-  }
+    resetEncoderPos();
 
-  activePage = Page::Menu;
-  oled.UpdateDisplay();
-}
+    buzzer.playOnceTone(NOTE_G7, 100);
 
-static inline void handleButtonPress() {
-  if (activePage != Page::Menu) {
-    returnToMenu();
-    return;
-  }
-
-  encoderOrigin = getEncoderPos();
-  switch (indeksMenu) {
+    encoderOrigin = getEncoderPos();
+    switch (indeksMenu)
+    {
     case 0:
       activePage = Page::WifiScan;
-      startWifiScan();
-      drawWifiPage();
       break;
     case 1:
       activePage = Page::IrClone;
-      oled.DrawMessagePage("IR Clone", "IR module required",
-                           "Add an IR receiver", "and IR LED to use");
+      irMenuData.onCaptureOrSend = false;
+      irMenuData.lastSelectedMenuIndex = -1;
       break;
     case 2:
       activePage = Page::Distance;
@@ -134,39 +253,71 @@ static inline void handleButtonPress() {
       break;
     default:
       break;
+    }
   }
+
+  static inline void handleButtonLongPress()
+  {
+    if (activePage == Page::IrClone)
+    {
+      returnToMenu();
+      irMenuData.onCaptureOrSend = false;
+    }
+  }
+
 }
 
-}  // namespace ConsoleLogicDetail
-
-static inline void ConsoleLogic() {
+static inline void ConsoleLogic()
+{
   using namespace ConsoleLogicDetail;
 
-  if (activePage == Page::Menu) {
-    indeksMenu = modPositif(getEncoderPos(), numOfMenu);
-    if (indeksMenu != prevIndeksMenu) {
+  if (activePage == Page::Menu)
+  {
+    indeksMenu = getNavPos_BasedOnEncoder(getEncoderPos(), encoderOrigin, numOfMenu);
+    if (indeksMenu != prevIndeksMenu)
+    {
       prevIndeksMenu = indeksMenu;
-      if (soundEnabled) {
-        buzzer.playOnceTone(NOTE_A6, 15);
-      }
+      buzzer.playOnceTone(NOTE_A6, 15);
       oled.UpdateDisplay();
     }
   }
 
-  ButtonUpdate(PIN_BUTTON_1, handleButtonPress);
+  ButtonUpdate(PIN_BUTTON_1);
 
-  if (activePage == Page::WifiScan) {
+  if (InputManager::buttonEvents.shortPress)
+  {
+    handleButtonShortPress();
+  }
+
+  if (InputManager::buttonEvents.longPress)
+  {
+    handleButtonLongPress();
+  }
+
+  if (activePage == Page::IrClone)
+  {
+    IR_CloneLunch(encoderOrigin);
+    return;
+  }
+
+  if (activePage == Page::WifiScan)
+  {
+    startWifiScan();
     drawWifiPage();
     return;
   }
 
-  if (activePage == Page::Settings) {
+  if (activePage == Page::Settings)
+  {
     const int currentEncoderPosition = getEncoderPos();
-    if (currentEncoderPosition != encoderOrigin) {
-      soundEnabled = !soundEnabled;
+    if (currentEncoderPosition != encoderOrigin)
+    {
+
+      buzzer.buzzerEnabled = !buzzer.buzzerEnabled;
+
       encoderOrigin = currentEncoderPosition;
       oled.DrawMessagePage("Settings",
-                           soundEnabled ? "Sound: ON" : "Sound: OFF",
+                           buzzer.buzzerEnabled ? "Sound: ON" : "Sound: OFF",
                            "Rotate to toggle", "Press to return");
     }
     return;
