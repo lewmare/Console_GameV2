@@ -19,6 +19,11 @@
 #define PIN_IR_RX 13
 #define PIN_IR_TX 4
 
+// ULTRASONIC SENSOR
+
+#define Trig 23
+#define Echo 19
+
 //GENERAL VAR
 
 const uint8_t MIN_VAL = 0;

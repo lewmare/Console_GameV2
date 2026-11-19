@@ -24,6 +24,13 @@ private:
 
     DisplayState _state;
 
+    void drawlineTitle(const char *title)
+    {
+        _u8g2.setFont(u8g2_font_6x10_tf);
+        _u8g2.drawStr(FindCenter(_u8g2.getStrWidth(title)), 10, title);
+        _u8g2.drawHLine(0, 14, 128);
+    }
+
 public:
     OLEDManager() : _u8g2(U8G2_R0, /* reset=*/U8X8_PIN_NONE)
     {
@@ -65,19 +72,20 @@ public:
         _u8g2.firstPage();
         do
         {
-            _u8g2.setFont(u8g2_font_6x10_tf);
-            _u8g2.drawStr(0, 10, title);
-            _u8g2.drawHLine(0, 14, 128);
-            _u8g2.drawStr(0, 28, line1);
+            drawlineTitle(title);
+            _u8g2.setFont(u8g2_font_t0_16b_tr);
+            _u8g2.drawStr(FindCenter(_u8g2.getStrWidth(line1)), 38, line1);
 
             if (line2 != nullptr)
             {
-                _u8g2.drawStr(0, 40, line2);
+                _u8g2.setFont(u8g2_font_4x6_tr);
+                _u8g2.drawStr(1, 55, line2);
             }
-            if (line3 != nullptr)
-            {
-                _u8g2.drawStr(0, 52, line3);
+            if (line3 != nullptr){
+                _u8g2.setFont(u8g2_font_4x6_tr);
+                _u8g2.drawStr(1, 62, line3);
             }
+
         } while (_u8g2.nextPage());
     }
 

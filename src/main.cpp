@@ -8,6 +8,8 @@ OLEDManager oled;
 #include "IR/IR_Manager.h"
 #include "IR/IR_Clone.h"
 
+#include "DistanceMeasure/Distance.h"
+
 #include "Logic.h"
 
 void setup()
@@ -21,6 +23,7 @@ void setup()
   initInputButton(PIN_BUTTON_1);
 
   initIR(PIN_IR_RX, PIN_IR_TX);
+  DistanceMeasure::begin();
 
   WiFi.mode(WIFI_STA);
   WiFi.disconnect();

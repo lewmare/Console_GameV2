@@ -117,7 +117,7 @@ namespace ConsoleLogicDetail
         snprintf(buff, sizeof(buff), "AP %d/%d",
                  WiFi_Indeks + 1, wifiTotalNetworkCount);
 
-        oled.DrawMessagePage("Wifi Scan", buff, networkName, signaldb);
+        oled.DrawMessagePage("Wifi Scan", networkName, buff, signaldb);
       }
       break;
     }
@@ -242,14 +242,12 @@ namespace ConsoleLogicDetail
       break;
     case 2:
       activePage = Page::Distance;
-      oled.DrawMessagePage("Distance", "Distance sensor",
-                           "not connected.", "Press to return");
       break;
     case 3:
       activePage = Page::Settings;
       oled.DrawMessagePage("Settings",
-                           soundEnabled ? "Sound: ON" : "Sound: OFF",
-                           "Rotate to toggle", "Press to return");
+                           buzzer.buzzerEnabled ? "Sound: ON" : "Sound: OFF",
+                           "Rotate to toggle");
       break;
     default:
       break;
@@ -318,8 +316,14 @@ static inline void ConsoleLogic()
       encoderOrigin = currentEncoderPosition;
       oled.DrawMessagePage("Settings",
                            buzzer.buzzerEnabled ? "Sound: ON" : "Sound: OFF",
-                           "Rotate to toggle", "Press to return");
+                           "Rotate to toggle");
     }
+    return;
+  }
+
+  if (activePage == Page::Distance)
+  {
+    DistanceMeasure::updateDisplay();
     return;
   }
 }
