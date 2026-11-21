@@ -33,7 +33,9 @@ const char* listMenu[] = {
     "Wifi Scanning",
     "IR Clone",
     "Distance",
-    "Settings"
+    "Settings",
+    "JetVector"
+
 };
 
 const int numOfMenu = sizeof(listMenu) / sizeof(listMenu[0]);

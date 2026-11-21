@@ -5,10 +5,14 @@
 BuzzerEngine buzzer;
 OLEDManager oled;
 
+#include "Wifi/WifiScan.h"
+
 #include "IR/IR_Manager.h"
 #include "IR/IR_Clone.h"
 
 #include "DistanceMeasure/Distance.h"
+
+#include "Game/JetVector.h"
 
 #include "Logic.h"
 

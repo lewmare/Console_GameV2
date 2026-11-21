@@ -13,6 +13,11 @@ static inline uint8_t modPositif(int value, int modulus)
 
 static inline uint8_t getNavPos_BasedOnEncoder(int encoderPos, int origin, int numOptions)
 {
+  if (numOptions <= 0)
+  {
+    return 0;
+  }
+
   int relativePos = encoderPos - origin;
   return modPositif(relativePos, numOptions);
 }

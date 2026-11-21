@@ -175,6 +175,60 @@ public:
         DrawMassagePageWithAnim(label, " ", WifiScanAnim);
     }
 
+    void DrawJetVectorScene(uint8_t jetX, bool missileActive,
+                            uint8_t missileX, uint8_t missileY,
+                            const bool *obstacleActive,
+                            const uint8_t *obstacleX,
+                            const uint8_t *obstacleY, uint8_t obstacleCount,
+                            uint8_t obstacleRadius, uint32_t score,
+                            uint8_t difficulty, bool gameOver)
+    {
+        _u8g2.clearBuffer();
+        _u8g2.setDrawColor(1);
+        _u8g2.drawXBMP(jetX, 40, 12, 12, Game_JetVector_JetPixel);
+
+        if (missileActive)
+        {
+            _u8g2.drawBox(missileX + 5, missileY, 2, 4);
+        }
+        for (uint8_t i = 0; i < obstacleCount; ++i)
+        {
+            if (obstacleActive[i])
+            {
+                _u8g2.drawFilledEllipse(obstacleX[i], obstacleY[i],
+                                        obstacleRadius, obstacleRadius);
+            }
+        }
+
+        if (gameOver)
+        {
+            char scoreText[24];
+            snprintf(scoreText, sizeof(scoreText), "Score:%lu D:%u",
+                     static_cast<unsigned long>(score),
+                     static_cast<unsigned int>(difficulty));
+            _u8g2.drawBox(10, 16, 108, 36);
+            _u8g2.setDrawColor(0);
+            _u8g2.setFont(u8g2_font_4x6_tr);
+            const char *title = "GAME OVER";
+            _u8g2.drawStr(FindCenter(_u8g2.getStrWidth(title)), 26, title);
+            _u8g2.drawStr(FindCenter(_u8g2.getStrWidth(scoreText)), 36,
+                          scoreText);
+            const char *hint = "Press: retry  Hold: exit";
+            _u8g2.drawStr(FindCenter(_u8g2.getStrWidth(hint)), 46, hint);
+            _u8g2.setDrawColor(1);
+        }
+        else
+        {
+            char scoreText[24];
+            snprintf(scoreText, sizeof(scoreText), "Score:%lu D:%u",
+                     static_cast<unsigned long>(score),
+                     static_cast<unsigned int>(difficulty));
+            _u8g2.setFont(u8g2_font_4x6_tr);
+            _u8g2.drawStr(0, 63, scoreText);
+        }
+        _u8g2.sendBuffer();
+    }
+
     void DrawMenu(int n)
     {
         uint8_t indeksMax = n < numOfMenu - 1 ? n + 1 : 0;
