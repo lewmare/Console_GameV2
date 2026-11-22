@@ -53,6 +53,13 @@ public:
         _irSendingAnim.init((const uint8_t *)IRSending_frames, 32, 32, IRSending_frames_COUNT, 21, 48, 8, ANIM_LOOP, ANIM_DIR_H, true, ANIM_MSB);
     }
 
+    void setBrightness(uint8_t percent)
+    {
+        const uint8_t contrast = static_cast<uint8_t>(
+            (static_cast<uint16_t>(percent) * 255 + 50) / 100);
+        _u8g2.setContrast(contrast);
+    }
+
     void UpdateDisplay(uint8_t selectedMenu)
     {
         invalidateAnimCache();
@@ -133,7 +140,7 @@ public:
         }
     }
 
-    void DrawIRMenuPage(int selectedIndex)
+    void DrawIRMenuPage(uint8_t selectedIndex)
     {
         invalidateAnimCache();
         _u8g2.firstPage();
@@ -239,7 +246,72 @@ public:
         _u8g2.sendBuffer();
     }
 
-    void DrawMenu(int n)
+    void DrawSetting(const char *n, const char *Pn, const char *Nn, uint8_t selectedIndex)
+    {
+        constexpr uint8_t settingCount =
+            sizeof(SettingIconArray) / sizeof(SettingIconArray[0]);
+        const uint8_t previousIndex = (selectedIndex + settingCount - 1) % settingCount;
+        const uint8_t nextIndex = (selectedIndex + 1) % settingCount;
+        const uint8_t outlineY =
+            3 + ((64 - 6) / (settingCount - 1) * selectedIndex);
+
+        invalidateAnimCache();
+
+        _u8g2.firstPage();
+        do
+        {
+            _u8g2.setFontMode(1);
+            _u8g2.setBitmapMode(1);
+            _u8g2.setDrawColor(1);
+            // SelectedOutline
+            _u8g2.drawXBMP(3, 22, 120, 21, image_Setting_Selected_Outline_bits);
+            // string 1
+            _u8g2.setFont(u8g2_font_haxrcorp4089_tr);
+            _u8g2.drawStr(26, 14, Pn);
+            // string 2
+            _u8g2.drawStr(25, 56, Nn);
+            // string 3
+            _u8g2.drawStr(26, 35, n);
+            // Icon 1
+            _u8g2.drawXBMP(6, 24, 16, 16, SettingIconArray[selectedIndex]);
+            // Icon 2
+            _u8g2.drawXBMP(6, 3, 16, 16, SettingIconArray[previousIndex]);
+            // Icon 3
+            _u8g2.drawXBMP(6, 46, 16, 16, SettingIconArray[nextIndex]);
+
+            //========== ScrollBar
+
+            // ellipse 16
+            _u8g2.drawEllipse(125, outlineY, 1, 2);
+            // line 16
+            _u8g2.setDrawColor(2);
+            _u8g2.drawLine(125, 0, 125, 63);
+            _u8g2.setDrawColor(1);
+
+        } while (_u8g2.nextPage());
+    }
+
+    void DrawSettingEditor(const char *title, const char *value)
+    {
+        invalidateAnimCache();
+        _u8g2.firstPage();
+        do
+        {
+            _u8g2.setDrawColor(1);
+            _u8g2.setFontMode(1);
+            _u8g2.setFont(u8g2_font_helvB08_tr);
+            _u8g2.drawStr(FindCenter(_u8g2.getStrWidth(title)), 16, title);
+            _u8g2.drawHLine(8, 21, 112);
+
+            _u8g2.drawStr(FindCenter(_u8g2.getStrWidth(value)), 43, value);
+
+            const char *hint = "Rotary: adjust  Press: save";
+            _u8g2.setFont(u8g2_font_4x6_tr);
+            _u8g2.drawStr(FindCenter(_u8g2.getStrWidth(hint)), 61, hint);
+        } while (_u8g2.nextPage());
+    }
+
+    void DrawMenu(uint8_t n)
     {
         uint8_t indeksMax = n < numOfMenu - 1 ? n + 1 : 0;
         uint8_t indeksMin = n > 0 ? n - 1 : numOfMenu - 1;
@@ -248,7 +320,7 @@ public:
         _u8g2.setBitmapMode(1);
         // rect 2
         _u8g2.setDrawColor(1);
-        _u8g2.drawXBMP(26, 22, 94, 20, image_Selected_Outline_bits);
+        _u8g2.drawXBMP(26, 22, 94, 20, image_Menu_Selected_Outline_bits);
         // Main String
         _u8g2.setDrawColor(2);
         _u8g2.setFont(u8g2_font_helvB08_tr);
@@ -265,6 +337,9 @@ public:
         _u8g2.drawXBMP(60, 58, 8, 5, image_ButtonDown_bits);
         // ellipse 16
         _u8g2.drawEllipse(125, 3 + ((64 - 6) / (numOfMenu - 1) * n), 1, 2);
+
+        //============== ScrollBar
+
         // line 16
         _u8g2.setDrawColor(2);
         _u8g2.drawLine(125, 0, 125, 63);

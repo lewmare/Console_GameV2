@@ -6,6 +6,7 @@
 #include "IR/IR_Clone.h"
 #include "DistanceMeasure/Distance.h"
 #include "Game/JetVector.h"
+#include "Setting/Setting.h"
 
 namespace ConsoleLogicDetail
 {
@@ -30,7 +31,8 @@ namespace ConsoleLogicDetail
             WifiScanner::reset();
         else if (activePage == Page::IrClone)
             IRClone::exit();
-
+        else if (activePage == Page::Settings)
+            Setting::exit();
         buzzer.playOnceTone(NOTE_E6, 100);
         activePage = Page::Menu;
         encoderOrigin = getEncoderPos() - selectedMenuIndex;
@@ -44,6 +46,12 @@ namespace ConsoleLogicDetail
         if (activePage == Page::IrClone)
         {
             IRClone::handleShortPress();
+            return;
+        }
+
+        if (activePage == Page::Settings)
+        {
+            Setting::handleShortPress(encoderOrigin);
             return;
         }
 
@@ -67,9 +75,6 @@ namespace ConsoleLogicDetail
             break;
         case 3:
             activePage = Page::Settings;
-            oled.DrawMessagePage("Settings",
-                                 buzzer.buzzerEnabled ? "Sound: ON" : "Sound: OFF",
-                                 "Rotate to toggle");
             break;
         case 4:
             activePage = Page::JetVector;
@@ -132,16 +137,7 @@ namespace ConsoleLogicDetail
             break;
         case Page::Settings:
         {
-            const int currentEncoderPosition = getEncoderPos();
-            if (currentEncoderPosition != encoderOrigin)
-            {
-                buzzer.buzzerEnabled = !buzzer.buzzerEnabled;
-                encoderOrigin = currentEncoderPosition;
-                oled.DrawMessagePage(
-                    "Settings",
-                    buzzer.buzzerEnabled ? "Sound: ON" : "Sound: OFF",
-                    "Rotate to toggle");
-            }
+            Setting::LaunchSetting(encoderOrigin);
             break;
         }
         case Page::JetVector:

@@ -22,7 +22,6 @@ constexpr uint32_t ScoreUpdateIntervalMs = 1000;
 constexpr uint32_t ObstacleDestroyBonusScore = 5;
 constexpr uint8_t MaxJetObstacles = 4;
 constexpr uint8_t MaxJetDifficulty = 5;
-constexpr uint32_t DifficultyIncreaseIntervalMs = 15000;
 constexpr uint32_t ObstacleSpawnIntervalMs = 1000;
 constexpr uint32_t MinObstacleSpawnIntervalMs = 350;
 constexpr uint32_t ObstacleSpawnReductionPerLevelMs = 170;
@@ -41,8 +40,8 @@ extern uint32_t lastObstacleFrameAt[MaxJetObstacles];
 extern uint32_t nextObstacleSpawnAt;
 extern uint32_t jetScore;
 extern uint32_t lastScoreUpdateAt;
-extern uint32_t jetGameStartedAt;
 extern uint8_t jetDifficulty;
+extern uint8_t configuredDifficulty;
 extern bool jetGameOver;
 
 inline void initialize()
@@ -60,12 +59,11 @@ inline void initialize()
         lastObstacleFrameAt[i] = 0;
     }
     jetScore = 0;
-    jetDifficulty = 1;
+    jetDifficulty = configuredDifficulty;
     jetGameOver = false;
 
     randomSeed(micros());
     lastScoreUpdateAt = millis();
-    jetGameStartedAt = lastScoreUpdateAt;
     nextObstacleSpawnAt = lastScoreUpdateAt + random(300, 700);
 }
 
@@ -94,16 +92,6 @@ inline void update()
             elapsedSinceScore / ScoreUpdateIntervalMs;
         jetScore += survivalPoints;
         lastScoreUpdateAt += survivalPoints * ScoreUpdateIntervalMs;
-        redraw = true;
-    }
-
-    const uint32_t difficultyLevel =
-        1 + (now - jetGameStartedAt) / DifficultyIncreaseIntervalMs;
-    const uint8_t newDifficulty = static_cast<uint8_t>(
-        difficultyLevel > MaxJetDifficulty ? MaxJetDifficulty : difficultyLevel);
-    if (newDifficulty != jetDifficulty)
-    {
-        jetDifficulty = newDifficulty;
         redraw = true;
     }
 

@@ -23,6 +23,7 @@ struct BuzzerEngine {
   void update();
   void playOnceTone(int freq, int dur);
   bool isPlaying();
+  void setVolume(int v);
 };
 
 inline void BuzzerEngine::playOnceTone(int freq, int dur) {
@@ -92,5 +93,19 @@ inline void BuzzerEngine::update() {
   }
 }
 inline bool BuzzerEngine::isPlaying() { return state != BUZZER_IDLE; }
+
+inline void BuzzerEngine::setVolume(int v) {
+  volume = constrain(v, 0, 100);
+  cachedVolume = map(volume, 0, 100, 0, 255);
+  if (state == BUZZER_IDLE) {
+    return;
+  }
+  if (cachedVolume == 0) {
+    ledcWriteTone(Buzzer_Channel, 0);
+    state = BUZZER_IDLE;
+    return;
+  }
+  ledcWrite(Buzzer_Channel, cachedVolume);
+}
 
 #endif

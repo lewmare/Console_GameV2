@@ -13,6 +13,7 @@ OLEDManager oled;
 #include "DistanceMeasure/Distance.h"
 
 #include "Game/JetVector.h"
+#include "Setting/Setting.h"
 
 #include "Logic.h"
 
@@ -23,6 +24,7 @@ void setup()
   oled.begin(Menu);
 
   buzzer.init(PIN_BUZZER, 100, 0);
+  Setting::begin();
   initInputRotary(PIN_CLK, PIN_DT, PIN_SW);
   initInputButton(PIN_BUTTON_1);
 
