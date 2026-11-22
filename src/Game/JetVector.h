@@ -1,6 +1,11 @@
 #ifndef JETVECTOR_H
 #define JETVECTOR_H
 
+#include "Runtime.h"
+
+namespace JetVectorGame
+{
+
 constexpr uint8_t JetMinPos = 0;
 constexpr uint8_t JetCenterPos = 58;
 constexpr uint8_t JetMaxPos = 115;
@@ -23,24 +28,24 @@ constexpr uint32_t MinObstacleSpawnIntervalMs = 350;
 constexpr uint32_t ObstacleSpawnReductionPerLevelMs = 170;
 constexpr uint32_t ObstacleFallReductionPerLevelMs = 11;
 
-uint8_t prevJetPos = 255;
-uint8_t JetPos = JetCenterPos;
-bool jetMissileActive = false;
-uint8_t jetMissileY = MissileStartY;
-uint8_t jetMissileX = JetCenterPos;
-uint32_t lastMissileFrameAt = 0;
-bool jetObstacleActive[MaxJetObstacles] = {};
-uint8_t jetObstacleX[MaxJetObstacles] = {};
-uint8_t jetObstacleY[MaxJetObstacles] = {};
-uint32_t lastObstacleFrameAt[MaxJetObstacles] = {};
-uint32_t nextObstacleSpawnAt = 0;
-uint32_t jetScore = 0;
-uint32_t lastScoreUpdateAt = 0;
-uint32_t jetGameStartedAt = 0;
-uint8_t jetDifficulty = 4;
-bool jetGameOver = false;
+extern uint8_t prevJetPos;
+extern uint8_t JetPos;
+extern bool jetMissileActive;
+extern uint8_t jetMissileY;
+extern uint8_t jetMissileX;
+extern uint32_t lastMissileFrameAt;
+extern bool jetObstacleActive[MaxJetObstacles];
+extern uint8_t jetObstacleX[MaxJetObstacles];
+extern uint8_t jetObstacleY[MaxJetObstacles];
+extern uint32_t lastObstacleFrameAt[MaxJetObstacles];
+extern uint32_t nextObstacleSpawnAt;
+extern uint32_t jetScore;
+extern uint32_t lastScoreUpdateAt;
+extern uint32_t jetGameStartedAt;
+extern uint8_t jetDifficulty;
+extern bool jetGameOver;
 
-void InitializeJetVectorGame()
+inline void initialize()
 {
     JetPos = JetCenterPos;
     prevJetPos = 255;
@@ -64,7 +69,7 @@ void InitializeJetVectorGame()
     nextObstacleSpawnAt = lastScoreUpdateAt + random(300, 700);
 }
 
-void JetVector()
+inline void update()
 {
     if (jetGameOver)
     {
@@ -73,7 +78,7 @@ void JetVector()
             return;
         }
 
-        InitializeJetVectorGame();
+        initialize();
         getEncoderDirection();
         InputManager::buttonEvents.shortPress = false;
     }
@@ -279,6 +284,8 @@ void JetVector()
                                 jetGameOver);
         prevJetPos = JetPos;
     }
+}
+
 }
 
 #endif

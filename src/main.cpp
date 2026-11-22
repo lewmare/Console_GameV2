@@ -26,13 +26,13 @@ void setup()
   initInputRotary(PIN_CLK, PIN_DT, PIN_SW);
   initInputButton(PIN_BUTTON_1);
 
-  initIR(PIN_IR_RX, PIN_IR_TX);
+  IRClone::begin(PIN_IR_RX, PIN_IR_TX);
   DistanceMeasure::begin();
 
   WiFi.mode(WIFI_STA);
   WiFi.disconnect();
 
-  oled.UpdateDisplay();
+  oled.UpdateDisplay(0);
 }
 
 void loop()

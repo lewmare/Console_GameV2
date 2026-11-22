@@ -1,190 +1,159 @@
 #ifndef LOGIC_H
 #define LOGIC_H
 
+#include "Runtime.h"
+#include "Wifi/WifiScan.h"
+#include "IR/IR_Clone.h"
+#include "DistanceMeasure/Distance.h"
+#include "Game/JetVector.h"
+
 namespace ConsoleLogicDetail
 {
-
-  enum class Page
-  {
-    Menu,
-    WifiScan,
-    IrClone,
-    Distance,
-    Settings,
-    JetVector
-  };
-
-  static Page activePage = Page::Menu;
-  static inline void returnToMenu()
-  {
-    if (activePage == Page::WifiScan)
+    enum class Page
     {
-      if (wifiScanState == WIFI_SCANNING)
-      {
-        WiFi.scanDelete();
-      }
-      wifiScanState = WIFI_IDLE;
-      wifiNetworkCount = 0;
-      wifiTotalNetworkCount = 0;
-      lastWifiScan = 0;
-      wifiDisplayHasDrawn = false;
+        Menu,
+        WifiScan,
+        IrClone,
+        Distance,
+        Settings,
+        JetVector
+    };
 
-      irMenuData.lastSelectedMenuIndex = -1;
+    extern Page activePage;
+    extern uint8_t selectedMenuIndex;
+    extern uint8_t previousMenuIndex;
+    extern int encoderOrigin;
+
+    inline void returnToMenu()
+    {
+        if (activePage == Page::WifiScan)
+            WifiScanner::reset();
+        else if (activePage == Page::IrClone)
+            IRClone::exit();
+
+        buzzer.playOnceTone(NOTE_E6, 100);
+        activePage = Page::Menu;
+        encoderOrigin = getEncoderPos() - selectedMenuIndex;
+        previousMenuIndex = selectedMenuIndex;
+        oled.ChangeState(Menu);
+        oled.UpdateDisplay(selectedMenuIndex);
     }
 
-    buzzer.playOnceTone(NOTE_E6, 100);
-
-    activePage = Page::Menu;
-    encoderOrigin = getEncoderPos() - indeksMenu;
-    prevIndeksMenu = indeksMenu;
-    oled.UpdateDisplay();
-  }
-
-  static inline void handleButtonShortPress()
-  {
-
-    if (activePage == Page::IrClone)
+    inline void handleButtonShortPress()
     {
-      if (!irMenuData.onCaptureOrSend)
-      {
-        irMenuData.onCaptureOrSend = true;
-        irMenuData.textDirty = true;
-        InputManager::buttonEvents.shortPress = false;
+        if (activePage == Page::IrClone)
+        {
+            IRClone::handleShortPress();
+            return;
+        }
 
-        buzzer.playOnceTone(NOTE_G7, 100);
-      }
+        if (activePage != Page::Menu)
+            return;
 
-      return;
+        buzzer.playOnceTone(NOTE_G7, 70);
+        encoderOrigin = getEncoderPos();
+
+        switch (selectedMenuIndex)
+        {
+        case 0:
+            activePage = Page::WifiScan;
+            break;
+        case 1:
+            activePage = Page::IrClone;
+            IRClone::enter();
+            break;
+        case 2:
+            activePage = Page::Distance;
+            break;
+        case 3:
+            activePage = Page::Settings;
+            oled.DrawMessagePage("Settings",
+                                 buzzer.buzzerEnabled ? "Sound: ON" : "Sound: OFF",
+                                 "Rotate to toggle");
+            break;
+        case 4:
+            activePage = Page::JetVector;
+            JetVectorGame::initialize();
+            getEncoderDirection();
+            break;
+        default:
+            break;
+        }
     }
 
-    if (activePage == Page::Menu)
+    inline void handleButtonLongPress()
     {
-      buzzer.playOnceTone(NOTE_G7, 70);
+        if (activePage == Page::Menu)
+            return;
 
-      encoderOrigin = getEncoderPos();
-      switch (indeksMenu)
-      {
-      case 0:
-        activePage = Page::WifiScan;
-        break;
-      case 1:
-        activePage = Page::IrClone;
-        irMenuData.onCaptureOrSend = false;
-        irMenuData.lastSelectedMenuIndex = -1;
-        break;
-      case 2:
-        activePage = Page::Distance;
-        break;
-      case 3:
-        activePage = Page::Settings;
-        oled.DrawMessagePage("Settings",
-                             buzzer.buzzerEnabled ? "Sound: ON" : "Sound: OFF",
-                             "Rotate to toggle");
-        break;
-      case 4:
-        activePage = Page::JetVector;
-        InitializeJetVectorGame();
+        resetEncoderPos();
+        returnToMenu();
+    }
+
+    inline void updateMenu()
+    {
         getEncoderDirection();
+        selectedMenuIndex =
+            getNavPos_BasedOnEncoder(getEncoderPos(), encoderOrigin, numOfMenu);
+        if (selectedMenuIndex == previousMenuIndex)
+            return;
 
-      default:
-        break;
-      }
+        previousMenuIndex = selectedMenuIndex;
+        buzzer.playOnceTone(NOTE_A6, 15);
+        oled.UpdateDisplay(selectedMenuIndex);
     }
-  }
 
-  static inline void handleButtonLongPress()
-  {
-
-    if (activePage != Page::Menu)
+    inline void ConsoleLogic()
     {
-      resetEncoderPos();
-      returnToMenu();
-    }
-    if (activePage == Page::IrClone)
-    {
-      irMenuData.onCaptureOrSend = false;
-    }
-  }
+        if (activePage == Page::Menu)
+            updateMenu();
 
+        ButtonUpdate(PIN_BUTTON_1);
+
+        if (InputManager::buttonEvents.shortPress)
+            handleButtonShortPress();
+
+        if (InputManager::buttonEvents.longPress)
+            handleButtonLongPress();
+
+        switch (activePage)
+        {
+        case Page::Menu:
+            break;
+        case Page::WifiScan:
+            WifiScanner::update();
+            WifiScanner::drawPage(encoderOrigin);
+            break;
+        case Page::IrClone:
+            IRClone::update(encoderOrigin);
+            break;
+        case Page::Distance:
+            DistanceMeasure::updateDisplay();
+            break;
+        case Page::Settings:
+        {
+            const int currentEncoderPosition = getEncoderPos();
+            if (currentEncoderPosition != encoderOrigin)
+            {
+                buzzer.buzzerEnabled = !buzzer.buzzerEnabled;
+                encoderOrigin = currentEncoderPosition;
+                oled.DrawMessagePage(
+                    "Settings",
+                    buzzer.buzzerEnabled ? "Sound: ON" : "Sound: OFF",
+                    "Rotate to toggle");
+            }
+            break;
+        }
+        case Page::JetVector:
+            JetVectorGame::update();
+            break;
+        }
+    }
 }
 
-static inline void ConsoleLogic()
+inline void ConsoleLogic()
 {
-  using namespace ConsoleLogicDetail;
-
-  if (activePage == Page::Menu)
-  {
-    indeksMenu = getNavPos_BasedOnEncoder(getEncoderPos(), encoderOrigin, numOfMenu);
-    if (indeksMenu != prevIndeksMenu)
-    {
-
-      // Serial.print("IndeksMenu: ");
-      // Serial.println(indeksMenu);F
-      // Serial.print("EncoderOrigin: ");
-      // Serial.println(encoderOrigin);
-      Serial.print("Direction: ");
-      Serial.println(getEncoderDirection());
-
-      prevIndeksMenu = indeksMenu;
-      buzzer.playOnceTone(NOTE_A6, 15);
-      oled.UpdateDisplay();
-    }
-  }
-
-  ButtonUpdate(PIN_BUTTON_1);
-
-  if (InputManager::buttonEvents.shortPress)
-  {
-    handleButtonShortPress();
-  }
-
-  if (InputManager::buttonEvents.longPress)
-  {
-    handleButtonLongPress();
-  }
-
-  if (activePage == Page::IrClone)
-  {
-    IR_CloneLunch(encoderOrigin);
-    return;
-  }
-
-  if (activePage == Page::WifiScan)
-  {
-    startWifiScan();
-    drawWifiPage();
-    return;
-  }
-
-  if (activePage == Page::Settings)
-  {
-    const int currentEncoderPosition = getEncoderPos();
-    if (currentEncoderPosition != encoderOrigin)
-    {
-
-      buzzer.buzzerEnabled = !buzzer.buzzerEnabled;
-
-      encoderOrigin = currentEncoderPosition;
-      oled.DrawMessagePage("Settings",
-                           buzzer.buzzerEnabled ? "Sound: ON" : "Sound: OFF",
-                           "Rotate to toggle");
-    }
-    return;
-  }
-
-  if (activePage == Page::Distance)
-  {
-    DistanceMeasure::updateDisplay();
-    return;
-  }
-
-  if (activePage == Page::JetVector)
-  {
-
-    JetVector();
-
-    return;
-  }
+    ConsoleLogicDetail::ConsoleLogic();
 }
 
 #endif

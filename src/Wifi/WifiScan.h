@@ -1,172 +1,191 @@
-#ifndef WIFISCAN_H
-#define WIFISCAN_H
+#ifndef WIFI_SCAN_H
+#define WIFI_SCAN_H
 
-  static int encoderOrigin = 0;
-  static bool soundEnabled = true;
-  static unsigned long lastWifiDisplayAt = 0;
-  static bool wifiDisplayHasDrawn = false;
+#include "Runtime.h"
 
-  static inline void finishWifiScan(int result, unsigned long now)
-  {
-    if (result >= 0)
+namespace WifiScanner
+{
+    enum class State
     {
-      wifiTotalNetworkCount = result;
-      wifiNetworkCount =
-          result < WIFI_MAX_NETWORKS ? result : WIFI_MAX_NETWORKS;
+        Idle,
+        Scanning,
+        Done
+    };
 
-      for (int i = 0; i < wifiNetworkCount; ++i)
-      {
-        const String ssid = WiFi.SSID(i);
-        if (ssid.length() == 0)
+    constexpr int MAX_NETWORKS = 20;
+    constexpr int SSID_MAX_LENGTH = 33;
+    constexpr unsigned long SCAN_INTERVAL_MS = 16000;
+    constexpr unsigned long SCAN_TIMEOUT_MS = 16000;
+
+    extern State state;
+    extern int networkCount;
+    extern int totalNetworkCount;
+    extern char ssids[MAX_NETWORKS][SSID_MAX_LENGTH];
+    extern int signalStrengths[MAX_NETWORKS];
+    extern unsigned long lastScanAt;
+    extern unsigned long scanStartedAt;
+    extern unsigned long lastDisplayAt;
+    extern bool displayHasDrawn;
+
+    inline void reset()
+    {
+        if (state == State::Scanning)
+            WiFi.scanDelete();
+
+        state = State::Idle;
+        networkCount = 0;
+        totalNetworkCount = 0;
+        lastScanAt = 0;
+        scanStartedAt = 0;
+        displayHasDrawn = false;
+    }
+
+    inline void finishScan(int result, unsigned long now)
+    {
+        if (result >= 0)
         {
-          snprintf(wifiSSID[i], sizeof(wifiSSID[i]), "<hidden>");
+            totalNetworkCount = result;
+            networkCount = result < MAX_NETWORKS ? result : MAX_NETWORKS;
+
+            for (int i = 0; i < networkCount; ++i)
+            {
+                const String ssid = WiFi.SSID(i);
+                if (ssid.length() == 0)
+                    snprintf(ssids[i], sizeof(ssids[i]), "<hidden>");
+                else
+                    ssid.toCharArray(ssids[i], sizeof(ssids[i]));
+
+                signalStrengths[i] = WiFi.RSSI(i);
+            }
+
+            if (networkCount > 0)
+                buzzer.playOnceTone(1000, 50);
+
+            Serial.printf("[WiFi] Scan complete: %d found, storing %d\n",
+                          totalNetworkCount, networkCount);
         }
         else
         {
-          ssid.toCharArray(wifiSSID[i], sizeof(wifiSSID[i]));
+            networkCount = -1;
+            totalNetworkCount = 0;
+            Serial.printf("[WiFi] Scan failed: %d\n", result);
         }
-        wifiRSSI[i] = WiFi.RSSI(i);
-      }
 
-      if (wifiNetworkCount > 0)
-      {
-        buzzer.playOnceTone(1000, 50);
-      }
-      Serial.printf("[WiFi] Scan complete: %d found, storing %d\n",
-                    wifiTotalNetworkCount, wifiNetworkCount);
-    }
-    else
-    {
-      wifiNetworkCount = -1;
-      wifiTotalNetworkCount = 0;
-      Serial.printf("[WiFi] Scan failed: %d\n", result);
+        WiFi.scanDelete();
+        lastScanAt = now;
+        state = State::Done;
+        displayHasDrawn = false;
     }
 
-    WiFi.scanDelete();
-    lastWifiScan = now;
-    wifiScanState = WIFI_DONE;
-    wifiDisplayHasDrawn = false;
-  }
-
-  static inline void drawWifiPage()
-  {
-    const unsigned long now = millis();
-    if (wifiDisplayHasDrawn && now - lastWifiDisplayAt < 250)
+    inline void update()
     {
-      return;
-    }
+        const unsigned long now = millis();
 
-    wifiDisplayHasDrawn = true;
-    lastWifiDisplayAt = now;
-
-    switch (wifiScanState)
-    {
-    case WIFI_IDLE:
-    case WIFI_SCANNING:
-    {
-      // Animated progress indicator (dots)
-      unsigned long elapsed = millis() - scanStartTime;
-      int dotCount = (elapsed / 400) % 4;
-      char scanMsg[20];
-      snprintf(scanMsg, sizeof(scanMsg), "Scanning%s",
-               dotCount == 0 ? "." : dotCount == 1 ? ".."
-                                 : dotCount == 2   ? "..."
-                                                   : "....");
-
-      oled.DrawWifiPage(scanMsg);
-      break;
-    }
-
-    case WIFI_DONE:
-    {
-      // Display scan results
-
-      if (wifiNetworkCount < 0)
-      {
-        oled.DrawMessagePage("Wifi Scan", "Scan Error");
-      }
-      else if (wifiNetworkCount == 0)
-      {
-        oled.DrawMessagePage("Wifi Scan", "No Network Found");
-      }
-      else
-      {
-        const int WiFi_Indeks =
-            getNavPos_BasedOnEncoder(getEncoderPos(), encoderOrigin,
-                                     wifiNetworkCount);
-        const char *networkName = wifiSSID[WiFi_Indeks];
-
-        char signaldb[24];
-        snprintf(signaldb, sizeof(signaldb), "Signal: %d dBm",
-                 wifiRSSI[WiFi_Indeks]);
-
-        char buff[20];
-        snprintf(buff, sizeof(buff), "AP %d/%d",
-                 WiFi_Indeks + 1, wifiTotalNetworkCount);
-
-        oled.DrawMessagePage("Wifi Scan", networkName, buff, signaldb);
-      }
-      break;
-    }
-    }
-  }
-
-  static inline void startWifiScan()
-  {
-    unsigned long now = millis();
-
-    switch (wifiScanState)
-    {
-    case WIFI_IDLE:
-      if (now - lastWifiScan >= WIFI_SCAN_INTERVAL || lastWifiScan == 0)
-      {
-        WiFi.mode(WIFI_STA);
-        scanStartTime = now;
-        wifiDisplayHasDrawn = false;
-
-        const int result = WiFi.scanNetworks(true, true, false, 300, 0);
-        if (result == WIFI_SCAN_RUNNING)
+        switch (state)
         {
-          wifiScanState = WIFI_SCANNING;
-          Serial.println("[WiFi] Scan started (all channels)");
-        }
-        else
-        {
-          finishWifiScan(result, now);
-        }
-      }
-      break;
+        case State::Idle:
+            if (now - lastScanAt >= SCAN_INTERVAL_MS || lastScanAt == 0)
+            {
+                WiFi.mode(WIFI_STA);
+                scanStartedAt = now;
+                displayHasDrawn = false;
 
-    case WIFI_SCANNING:
+                const int result = WiFi.scanNetworks(true, true, false, 300, 0);
+                if (result == WIFI_SCAN_RUNNING)
+                {
+                    state = State::Scanning;
+                    Serial.println("[WiFi] Scan started (all channels)");
+                }
+                else
+                {
+                    finishScan(result, now);
+                }
+            }
+            break;
+
+        case State::Scanning:
+        {
+            const int result = WiFi.scanComplete();
+            if (result == WIFI_SCAN_RUNNING)
+            {
+                if (now - scanStartedAt > SCAN_TIMEOUT_MS)
+                {
+                    WiFi.scanDelete();
+                    networkCount = -1;
+                    totalNetworkCount = 0;
+                    lastScanAt = now;
+                    state = State::Done;
+                    displayHasDrawn = false;
+                    Serial.println("[WiFi] Scan timeout - will retry");
+                }
+                break;
+            }
+
+            finishScan(result, now);
+            break;
+        }
+
+        case State::Done:
+            if (now - lastScanAt >= SCAN_INTERVAL_MS)
+                state = State::Idle;
+            break;
+        }
+    }
+
+    inline void drawPage(int encoderOrigin)
     {
-      const int result = WiFi.scanComplete();
+        const unsigned long now = millis();
+        if (displayHasDrawn && now - lastDisplayAt < 250)
+            return;
 
-      if (result == WIFI_SCAN_RUNNING)
-      {
-        if (now - scanStartTime > WIFI_SCAN_TIMEOUT_MS)
+        displayHasDrawn = true;
+        lastDisplayAt = now;
+
+        switch (state)
         {
-          WiFi.scanDelete();
-          wifiNetworkCount = -1;
-          wifiTotalNetworkCount = 0;
-          lastWifiScan = now;
-          wifiScanState = WIFI_DONE;
-          wifiDisplayHasDrawn = false;
-          Serial.println("[WiFi] Scan timeout - will retry");
+        case State::Idle:
+        case State::Scanning:
+        {
+            const unsigned long elapsed = now - scanStartedAt;
+            const int dotCount = (elapsed / 400) % 4;
+            char scanMessage[20];
+            snprintf(scanMessage, sizeof(scanMessage), "Scanning%s",
+                     dotCount == 0 ? "." : dotCount == 1 ? ".."
+                                       : dotCount == 2   ? "..."
+                                                         : "....");
+            oled.DrawWifiPage(scanMessage);
+            break;
         }
-        break;
-      }
 
-      finishWifiScan(result, now);
-      break;
-    }
+        case State::Done:
+            if (networkCount < 0)
+            {
+                oled.DrawMessagePage("Wifi Scan", "Scan Error");
+            }
+            else if (networkCount == 0)
+            {
+                oled.DrawMessagePage("Wifi Scan", "No Network Found");
+            }
+            else
+            {
+                const int selectedNetwork =
+                    getNavPos_BasedOnEncoder(getEncoderPos(), encoderOrigin,
+                                             networkCount);
 
-    case WIFI_DONE:
-      if (now - lastWifiScan >= WIFI_SCAN_INTERVAL)
-      {
-        wifiScanState = WIFI_IDLE;
-      }
-      break;
+                char signalText[24];
+                snprintf(signalText, sizeof(signalText), "Signal: %d dBm",
+                         signalStrengths[selectedNetwork]);
+
+                char accessPointText[20];
+                snprintf(accessPointText, sizeof(accessPointText), "AP %d/%d",
+                         selectedNetwork + 1, totalNetworkCount);
+
+                oled.DrawMessagePage("Wifi Scan", ssids[selectedNetwork],
+                                     accessPointText, signalText);
+            }
+            break;
+        }
     }
-  }
+}
 
 #endif

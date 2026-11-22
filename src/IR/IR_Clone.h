@@ -1,111 +1,146 @@
 #ifndef IR_CLONE_H
 #define IR_CLONE_H
 
-IRManager irManager;
+#include "Runtime.h"
+#include "IR_Manager.h"
 
-struct IRMenuData
+namespace IRClone
 {
-    int selectedMenu = 0;
-    bool onCaptureOrSend = false;
-    int lastSelectedMenuIndex = -1;
-    bool textDirty = true;
-    String label, desc;
-};
-
-IRMenuData irMenuData;
-
-void initIR(int Rpin, int Tpin)
-{
-    irManager.begin(Rpin, Tpin);
-}
-
-static inline void startIRCAPTUREORSEND()
-{
-
-    int DirEncoder = getEncoderDirection();
-
-    if (DirEncoder != 0)
-        irMenuData.textDirty = true;
-
-    if (DirEncoder == 1)
+    struct MenuState
     {
-        irManager.nextSlot();
-        buzzer.playOnceTone(NOTE_A6, 15);
-    }
-    else if (DirEncoder == -1)
+        int selectedMenu = 0;
+        bool onCaptureOrSend = false;
+        int lastSelectedMenuIndex = -1;
+        bool textDirty = true;
+        String label;
+        String description;
+    };
+
+    extern IRManager manager;
+    extern MenuState menu;
+
+    inline void begin(uint8_t receivePin, uint8_t transmitPin)
     {
-        irManager.prevSlot();
-        buzzer.playOnceTone(NOTE_AS5, 15);
+        manager.begin(receivePin, transmitPin);
     }
 
-    switch (irMenuData.selectedMenu)
+    inline void enter()
     {
-    // CAPTURE
-    case 0:
-    {
-
-        IRCaptureResult res = irManager.update();
-        if (res == IR_RESULT_OK)
-        {
-            irMenuData.textDirty = true;
-            buzzer.playOnceTone(NOTE_C6, 100);
-        }
-
-        if (irMenuData.textDirty)
-        {
-            irMenuData.label = irManager.slotLabel();
-            irMenuData.desc = irManager.slotHasSignal(irManager.getSelectedIdx())
-                                  ? irManager.describeSelected()
-                                  : String("empty");
-            irMenuData.textDirty = false;
-        }
-        oled.DrawIRPage(irMenuData.label.c_str(), irMenuData.desc.c_str(), "Rotary=Change Slot");
-
-        break;
+        menu.selectedMenu = 0;
+        menu.onCaptureOrSend = false;
+        menu.lastSelectedMenuIndex = 0;
+        menu.textDirty = true;
+        oled.DrawIRMenuPage(menu.selectedMenu);
     }
-    case 1:
+
+    inline void exit()
     {
-        if (InputManager::buttonEvents.shortPress)
+        manager.cancelSend();
+        menu.onCaptureOrSend = false;
+        menu.lastSelectedMenuIndex = -1;
+    }
+
+    inline void handleShortPress()
+    {
+        if (menu.onCaptureOrSend)
+            return;
+
+        menu.onCaptureOrSend = true;
+        menu.textDirty = true;
+        InputManager::buttonEvents.shortPress = false;
+        buzzer.playOnceTone(NOTE_G7, 100);
+    }
+
+    inline void updateMenuText()
+    {
+        if (!menu.textDirty)
+            return;
+
+        menu.label = manager.slotLabel();
+        const int selectedSlot = manager.getSelectedIdx();
+        menu.description = manager.slotHasSignal(selectedSlot)
+                               ? manager.describeSelected()
+                               : String("empty");
+        menu.textDirty = false;
+    }
+
+    inline void drawPage(bool isCapture)
+    {
+        updateMenuText();
+        oled.DrawIRPage(menu.label.c_str(),
+                        menu.description.c_str(),
+                        "Rotary=Change Slot",
+                        isCapture);
+    }
+
+    inline void updateCaptureOrSend()
+    {
+        const int encoderDirection = getEncoderDirection();
+        if (encoderDirection != 0 && !manager.isSending())
         {
-            IRSendResult res = irManager.send(3);
-            if (res == IR_SEND_OK)
+            menu.textDirty = true;
+            if (encoderDirection > 0)
             {
-                buzzer.playOnceTone(NOTE_C6, 100);
+                manager.nextSlot();
+                buzzer.playOnceTone(NOTE_A6, 15);
+            }
+            else
+            {
+                manager.prevSlot();
+                buzzer.playOnceTone(NOTE_AS5, 15);
             }
         }
 
-        if (irMenuData.textDirty)
+        switch (menu.selectedMenu)
         {
-            irMenuData.label = irManager.slotLabel();
-            irMenuData.desc = irManager.slotHasSignal(irManager.getSelectedIdx())
-                                  ? irManager.describeSelected()
-                                  : String("empty");
-            irMenuData.textDirty = false;
+        case 0:
+        {
+            const IRCaptureResult result = manager.update();
+            if (result == IR_RESULT_OK)
+            {
+                menu.textDirty = true;
+                buzzer.playOnceTone(NOTE_C6, 100);
+            }
+
+            drawPage(true);
+            break;
         }
-        oled.DrawIRPage(irMenuData.label.c_str(), irMenuData.desc.c_str(), "Rotary=Change Slot",false);
-    }
-    break;
-    default:
-        break;
-    }
-}
 
-static inline void IR_CloneLunch(int encoderOrigin)
-{
-    if (!irMenuData.onCaptureOrSend)
+        case 1:
+        {
+            if (InputManager::buttonEvents.shortPress)
+                manager.beginSend(3);
 
+            if (manager.updateSend() == IR_SEND_OK)
+                buzzer.playOnceTone(NOTE_C6, 100);
+
+            drawPage(false);
+            break;
+        }
+
+        default:
+            break;
+        }
+    }
+
+    inline void update(int encoderOrigin)
     {
-        irMenuData.selectedMenu = getNavPos_BasedOnEncoder(getEncoderPos(), encoderOrigin, 2);
+        if (menu.onCaptureOrSend)
+        {
+            updateCaptureOrSend();
+            return;
+        }
 
-        if (irMenuData.lastSelectedMenuIndex == irMenuData.selectedMenu)
+        getEncoderDirection();
+        menu.selectedMenu =
+            getNavPos_BasedOnEncoder(getEncoderPos(), encoderOrigin, 2);
+
+        if (menu.lastSelectedMenuIndex == menu.selectedMenu)
             return;
 
-        irMenuData.lastSelectedMenuIndex = irMenuData.selectedMenu;
-        oled.DrawIRMenuPage(irMenuData.selectedMenu);
-        return;
+        menu.lastSelectedMenuIndex = menu.selectedMenu;
+        oled.DrawIRMenuPage(menu.selectedMenu);
     }
-
-    startIRCAPTUREORSEND();
 }
 
-#endif // IR_CLONE_H
+#endif

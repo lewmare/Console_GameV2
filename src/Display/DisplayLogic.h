@@ -1,11 +1,6 @@
 #pragma once
 
-BitmapAnim WifiScanAnim;
-
-BitmapAnim IRCaptureAnim;
-BitmapAnim IRSendingAnim;
-
-int FindCenter(int x, int length = 128)
+inline int FindCenter(int x, int length = 128)
 {
     return (length - x) / 2;
 }
@@ -21,14 +16,24 @@ class OLEDManager
 {
 private:
     U8G2_SH1106_128X64_NONAME_F_HW_I2C _u8g2; // OLED Display
-
     DisplayState _state;
+    BitmapAnim _wifiScanAnim;
+    BitmapAnim _irCaptureAnim;
+    BitmapAnim _irSendingAnim;
+    const BitmapAnim *_lastAnim = nullptr;
+    char _lastLine[24] = "";
+    char _lastHint[32] = "";
 
     void drawlineTitle(const char *title)
     {
         _u8g2.setFont(u8g2_font_6x10_tf);
         _u8g2.drawStr(FindCenter(_u8g2.getStrWidth(title)), 10, title);
         _u8g2.drawHLine(0, 14, 128);
+    }
+
+    void invalidateAnimCache()
+    {
+        _lastAnim = nullptr;
     }
 
 public:
@@ -43,20 +48,21 @@ public:
         _u8g2.begin();
         _u8g2.setBusClock(800000);
 
-        WifiScanAnim.init((const uint8_t *)WifiScanning_frames, 32, 32, WifiScanning_frames_COUNT, 21, 48, 8, ANIM_LOOP, ANIM_DIR_H, true, ANIM_MSB);
-        IRCaptureAnim.init((const uint8_t *)IRCapture_frames, 32, 32, IRCapture_frames_COUNT, 21, 48, 8, ANIM_LOOP, ANIM_DIR_H, true, ANIM_MSB);
-        IRSendingAnim.init((const uint8_t *)IRSending_frames, 32, 32, IRSending_frames_COUNT, 21, 48, 8, ANIM_LOOP, ANIM_DIR_H, true, ANIM_MSB);
+        _wifiScanAnim.init((const uint8_t *)WifiScanning_frames, 32, 32, WifiScanning_frames_COUNT, 21, 48, 8, ANIM_LOOP, ANIM_DIR_H, true, ANIM_MSB);
+        _irCaptureAnim.init((const uint8_t *)IRCapture_frames, 32, 32, IRCapture_frames_COUNT, 21, 48, 8, ANIM_LOOP, ANIM_DIR_H, true, ANIM_MSB);
+        _irSendingAnim.init((const uint8_t *)IRSending_frames, 32, 32, IRSending_frames_COUNT, 21, 48, 8, ANIM_LOOP, ANIM_DIR_H, true, ANIM_MSB);
     }
 
-    void UpdateDisplay()
+    void UpdateDisplay(uint8_t selectedMenu)
     {
+        invalidateAnimCache();
         _u8g2.firstPage();
         do
         {
             switch (_state)
             {
             case Menu:
-                DrawMenu(indeksMenu);
+                DrawMenu(selectedMenu);
                 break;
             case Game:
                 break;
@@ -66,9 +72,15 @@ public:
         } while (_u8g2.nextPage());
     }
 
+    void ChangeState(DisplayState state)
+    {
+        _state = state;
+    }
+
     void DrawMessagePage(const char *title, const char *line1,
                          const char *line2 = nullptr, const char *line3 = nullptr)
     {
+        invalidateAnimCache();
         _u8g2.firstPage();
         do
         {
@@ -81,20 +93,14 @@ public:
                 _u8g2.setFont(u8g2_font_4x6_tr);
                 _u8g2.drawStr(1, 55, line2);
             }
-            if (line3 != nullptr){
+            if (line3 != nullptr)
+            {
                 _u8g2.setFont(u8g2_font_4x6_tr);
                 _u8g2.drawStr(1, 62, line3);
             }
 
         } while (_u8g2.nextPage());
     }
-
-    // member class
-    const BitmapAnim *_lastAnim = nullptr;
-    char _lastLine[24] = "";
-    char _lastHint[32] = "";
-
-    void InvalidateAnimCache() { _lastAnim = nullptr; }
 
     void DrawMassagePageWithAnim(const char *line1, const char *hint, BitmapAnim &anime)
     {
@@ -129,6 +135,7 @@ public:
 
     void DrawIRMenuPage(int selectedIndex)
     {
+        invalidateAnimCache();
         _u8g2.firstPage();
         do
         {
@@ -167,12 +174,13 @@ public:
                  slotLabel,
                  slotDescription);
 
-        DrawMassagePageWithAnim(line1, hint, SendORCapture ? IRCaptureAnim : IRSendingAnim);
+        DrawMassagePageWithAnim(line1, hint,
+                                SendORCapture ? _irCaptureAnim : _irSendingAnim);
     }
 
     void DrawWifiPage(const char *label)
     {
-        DrawMassagePageWithAnim(label, " ", WifiScanAnim);
+        DrawMassagePageWithAnim(label, " ", _wifiScanAnim);
     }
 
     void DrawJetVectorScene(uint8_t jetX, bool missileActive,
@@ -183,6 +191,7 @@ public:
                             uint8_t obstacleRadius, uint32_t score,
                             uint8_t difficulty, bool gameOver)
     {
+        invalidateAnimCache();
         _u8g2.clearBuffer();
         _u8g2.setDrawColor(1);
         _u8g2.drawXBMP(jetX, 40, 12, 12, Game_JetVector_JetPixel);
@@ -202,6 +211,7 @@ public:
 
         if (gameOver)
         {
+            _u8g2.clearBuffer();
             char scoreText[24];
             snprintf(scoreText, sizeof(scoreText), "Score:%lu D:%u",
                      static_cast<unsigned long>(score),
@@ -236,12 +246,13 @@ public:
 
         _u8g2.setFontMode(1);
         _u8g2.setBitmapMode(1);
-        // string 1
-        _u8g2.setFont(u8g2_font_t0_14b_tr);
-        _u8g2.drawStr(27, 36, listMenu[n]);
         // rect 2
+        _u8g2.setDrawColor(1);
+        _u8g2.drawXBMP(26, 22, 94, 20, image_Selected_Outline_bits);
+        // Main String
         _u8g2.setDrawColor(2);
-        _u8g2.drawBox(26, 22, 94, 20);
+        _u8g2.setFont(u8g2_font_helvB08_tr);
+        _u8g2.drawStr(29, 35, listMenu[n]);
         // string 10
         _u8g2.setDrawColor(1);
         _u8g2.setFont(u8g2_font_haxrcorp4089_tr);

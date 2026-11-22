@@ -1,15 +1,16 @@
 // ============================================================
-// IR_Clone.h — Modular IR Clone Module
-// Pure IR logic only: receive, store, send
-// No buzzer, no display — semua di main.cpp
+// IR_Manager.h — IR receive, storage, and send operations.
+// UI behavior is handled by IR_Clone.h.
 // Library: IRremoteESP8266 by crankyoldgit
 // ============================================================
 
 #pragma once
 
+#include <Arduino.h>
 #include <IRrecv.h>
 #include <IRsend.h>
 #include <IRutils.h>
+#include <memory>
 
 // ===== Storage limits =====
 #define IR_MAX_SIGNALS 5
@@ -21,13 +22,13 @@
 
 struct IRSignalData
 {
-    decode_type_t protocol;
-    uint64_t value;
-    uint16_t bits;
-    uint16_t rawData[IR_MAX_RAW_LEN];
-    uint16_t rawLen;
-    bool isRaw;
-    bool valid;
+    decode_type_t protocol = UNKNOWN;
+    uint64_t value = 0;
+    uint16_t bits = 0;
+    uint16_t rawData[IR_MAX_RAW_LEN] = {};
+    uint16_t rawLen = 0;
+    bool isRaw = false;
+    bool valid = false;
 };
 
 enum IRCaptureResult
@@ -40,8 +41,10 @@ enum IRCaptureResult
 
 enum IRSendResult
 {
-    IR_SEND_OK,    // Berhasil dikirim
-    IR_SEND_EMPTY, // Tidak ada sinyal
+    IR_SEND_OK,
+    IR_SEND_EMPTY,
+    IR_SEND_PENDING,
+    IR_SEND_BUSY,
 };
 
 // ============================================================
@@ -55,8 +58,9 @@ public:
     // Panggil di setup(). Pin dari Config.h diteruskan ke sini.
     void begin(uint8_t rxPin, uint8_t txPin, uint16_t bufSize = 1024)
     {
-        _irrecv = new IRrecv(rxPin, bufSize, 15, true);
-        _irsend = new IRsend(txPin);
+        cancelSend();
+        _irrecv.reset(new IRrecv(rxPin, bufSize, 15, true));
+        _irsend.reset(new IRsend(txPin));
         _irrecv->enableIRIn();
         _irsend->begin();
         Serial.printf("[IR] Ready | RX:%d TX:%d\n", rxPin, txPin);
@@ -64,7 +68,7 @@ public:
 
     // ── update() ──────────────────────────────────────────────
     // Panggil setiap frame di loop().
-    // Return IRCaptureResult — main.cpp yang urus buzzer/display.
+    // The caller handles UI feedback using the result.
     IRCaptureResult update()
     {
         if (!_irrecv || !_irrecv->decode(&_results))
@@ -99,42 +103,77 @@ public:
         return res;
     }
 
-    // ── send() ────────────────────────────────────────────────
-    // Kirim sinyal slot terpilih.
-    // Return IRSendResult — main.cpp yang urus buzzer/display.
-    // repeat: berapa kali sinyal dikirim ulang (default 3)
-    //         lebih banyak = lebih reliable untuk proyektor/AC
-    IRSendResult send(uint8_t repeat = 3)
+    // Queue repeated sends; updateSend() advances one send at a time.
+    // A repeat count of zero is rejected.
+    IRSendResult beginSend(uint8_t repeat = 3)
     {
-        if (!_irsend || _count == 0 || !_signals[_selectedIdx].valid)
+        if (_sendActive)
+            return IR_SEND_BUSY;
+
+        if (!_irrecv || !_irsend || !_signals[_selectedIdx].valid || repeat == 0)
             return IR_SEND_EMPTY;
 
         _irrecv->disableIRIn();
+        _sendActive = true;
+        _sendFinishing = false;
+        _sendRepeat = repeat;
+        _sendCount = 0;
+        _nextSendAt = millis();
+        return IR_SEND_PENDING;
+    }
 
-        const IRSignalData &s = _signals[_selectedIdx];
+    IRSendResult updateSend()
+    {
+        if (!_sendActive)
+            return IR_SEND_EMPTY;
 
-        for (uint8_t i = 0; i < repeat; i++)
+        const unsigned long now = millis();
+        if (static_cast<int32_t>(now - _nextSendAt) < 0)
+            return IR_SEND_PENDING;
+
+        if (_sendFinishing)
         {
-            if (s.isRaw)
-            {
-                _irsend->sendRaw(s.rawData, s.rawLen, 38);
-            }
-            else
-            {
-                // Kirim sinyal utama
-                _irsend->send(s.protocol, s.value, s.bits);
-            }
-            // Jeda antar pengiriman (~108ms = standar NEC repeat interval)
-            if (i < repeat - 1)
-                delay(108);
+            _irrecv->enableIRIn();
+            _sendActive = false;
+            Serial.printf("[IR] Sent slot#%d — %s\n",
+                          _selectedIdx + 1, describeSelected().c_str());
+            return IR_SEND_OK;
         }
 
-        delay(100);
-        _irrecv->enableIRIn();
+        const IRSignalData &s = _signals[_selectedIdx];
+        if (s.isRaw)
+        {
+            _irsend->sendRaw(s.rawData, s.rawLen, 38);
+        }
+        else
+        {
+            _irsend->send(s.protocol, s.value, s.bits);
+        }
 
-        Serial.printf("[IR] Sent slot#%d — %s\n",
-                      _selectedIdx + 1, describeSelected().c_str());
-        return IR_SEND_OK;
+        const unsigned long sendCompletedAt = millis();
+        ++_sendCount;
+        if (_sendCount == _sendRepeat)
+        {
+            _sendFinishing = true;
+            _nextSendAt = sendCompletedAt + 100;
+        }
+        else
+        {
+            _nextSendAt = sendCompletedAt + 108;
+        }
+        return IR_SEND_PENDING;
+    }
+
+    bool isSending() const { return _sendActive; }
+
+    void cancelSend()
+    {
+        if (!_sendActive)
+            return;
+
+        _irrecv->enableIRIn();
+        _sendActive = false;
+        _sendFinishing = false;
     }
 
     // ── Slot navigation ──────────────────────────────────────
@@ -225,26 +264,21 @@ public:
     }
 
 private:
-    IRrecv *_irrecv = nullptr;
-    IRsend *_irsend = nullptr;
+    std::unique_ptr<IRrecv> _irrecv;
+    std::unique_ptr<IRsend> _irsend;
     decode_results _results;
 
-    IRSignalData _signals[IR_MAX_SIGNALS];
+    IRSignalData _signals[IR_MAX_SIGNALS] = {};
     int _count = 0;
     int _selectedIdx = 0;
     unsigned long _lastRecvMs = 0;
+    uint8_t _sendRepeat = 0;
+    uint8_t _sendCount = 0;
+    unsigned long _nextSendAt = 0;
+    bool _sendActive = false;
+    bool _sendFinishing = false;
 
     static const uint16_t DUPLICATE_WINDOW_MS = 300;
-
-    // FIFO slot allocator
-    int _allocSlot()
-    {
-        if (_count < IR_MAX_SIGNALS)
-            return _count++;
-        for (int i = 0; i < IR_MAX_SIGNALS - 1; i++)
-            _signals[i] = _signals[i + 1];
-        return IR_MAX_SIGNALS - 1;
-    }
 
     void _store(int idx, const decode_results &r)
     {

@@ -14,7 +14,7 @@ namespace InputManager
     bool longPress = false;
   };
 
-  static ButtonEvents buttonEvents;
+  extern ButtonEvents buttonEvents;
 
   class Button
   {
@@ -130,22 +130,16 @@ namespace InputManagerDetail
     bool initialized = false;
   };
 
-  static RotaryEncoderState rotaryEncoder;
-  static volatile int32_t encoderPosition = 0;
-  static int32_t lastEncoderPosition = 0;
-  static portMUX_TYPE encoderMux = portMUX_INITIALIZER_UNLOCKED;
-
-  static constexpr int8_t encoderTransitionTable[16] = {
-      0, -1, 1, 0,
-      1, 0, 0, -1,
-      -1, 0, 0, 1,
-      0, 1, -1, 0};
-
-  static InputManager::Button primaryButton;
+  extern RotaryEncoderState rotaryEncoder;
+  extern volatile int32_t encoderPosition;
+  extern int32_t lastEncoderPosition;
+  extern portMUX_TYPE encoderMux;
+  extern const int8_t encoderTransitionTable[16];
+  extern InputManager::Button primaryButton;
 
 } // namespace InputManagerDetail
 
-static void ISR_ReadEncoder()
+inline void ISR_ReadEncoder()
 {
   using namespace InputManagerDetail;
 

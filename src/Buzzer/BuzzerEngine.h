@@ -25,12 +25,12 @@ struct BuzzerEngine {
   bool isPlaying();
 };
 
-void BuzzerEngine::playOnceTone(int freq, int dur) {
+inline void BuzzerEngine::playOnceTone(int freq, int dur) {
   singleMelody[0] = freq;
   singleDuration[0] = dur;
   play(singleMelody, singleDuration, 1);
 }
-void BuzzerEngine::init(int p, int v, int s = 0) {
+inline void BuzzerEngine::init(int p, int v, int s) {
   pin = p;
   state = BUZZER_IDLE;
   Buzzer_Channel = s;
@@ -42,7 +42,7 @@ void BuzzerEngine::init(int p, int v, int s = 0) {
   ledcAttachPin(pin, Buzzer_Channel);
 }
 
-void BuzzerEngine::play(const int *m, const int *d, int len) {
+inline void BuzzerEngine::play(const int *m, const int *d, int len) {
 
   if (!buzzerEnabled) {
     return;
@@ -64,7 +64,7 @@ void BuzzerEngine::play(const int *m, const int *d, int len) {
   ledcWrite(Buzzer_Channel, cachedVolume);
 }
 
-void BuzzerEngine::update() {
+inline void BuzzerEngine::update() {
   if (state == BUZZER_IDLE)
     return;
   unsigned long now = millis();
@@ -91,6 +91,6 @@ void BuzzerEngine::update() {
     }
   }
 }
-bool BuzzerEngine::isPlaying() { return state != BUZZER_IDLE; }
+inline bool BuzzerEngine::isPlaying() { return state != BUZZER_IDLE; }
 
 #endif

@@ -1,6 +1,8 @@
 #ifndef DISTANCE_H
 #define DISTANCE_H
 
+#include "Runtime.h"
+
 namespace DistanceMeasure
 {
     constexpr unsigned long ECHO_TIMEOUT_US = 30000UL;
