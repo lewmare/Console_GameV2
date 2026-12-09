@@ -16,6 +16,8 @@ namespace WifiScanner
     constexpr int SSID_MAX_LENGTH = 33;
     constexpr unsigned long SCAN_INTERVAL_MS = 16000;
     constexpr unsigned long SCAN_TIMEOUT_MS = 16000;
+    constexpr unsigned long SCAN_POLL_INTERVAL_MS = 100;
+    constexpr uint32_t SCAN_DWELL_MS = 300;
 
     extern State state;
     extern int networkCount;
@@ -24,7 +26,7 @@ namespace WifiScanner
     extern int signalStrengths[MAX_NETWORKS];
     extern unsigned long lastScanAt;
     extern unsigned long scanStartedAt;
-    extern unsigned long lastDisplayAt;
+    extern unsigned long lastScanPollAt;
     extern bool displayHasDrawn;
 
     inline void reset()
@@ -37,6 +39,7 @@ namespace WifiScanner
         totalNetworkCount = 0;
         lastScanAt = 0;
         scanStartedAt = 0;
+        lastScanPollAt = 0;
         displayHasDrawn = false;
     }
 
@@ -74,7 +77,6 @@ namespace WifiScanner
         WiFi.scanDelete();
         lastScanAt = now;
         state = State::Done;
-        displayHasDrawn = false;
     }
 
     inline void update()
@@ -88,9 +90,12 @@ namespace WifiScanner
             {
                 WiFi.mode(WIFI_STA);
                 scanStartedAt = now;
+                lastScanPollAt = now;
                 displayHasDrawn = false;
+                oled.DrawWifiPage("Scanning");
 
-                const int result = WiFi.scanNetworks(true, true, false, 300, 0);
+                const int result =
+                    WiFi.scanNetworks(true, true, false, SCAN_DWELL_MS, 0);
                 if (result == WIFI_SCAN_RUNNING)
                 {
                     state = State::Scanning;
@@ -105,6 +110,10 @@ namespace WifiScanner
 
         case State::Scanning:
         {
+            if (now - lastScanPollAt < SCAN_POLL_INTERVAL_MS)
+                break;
+
+            lastScanPollAt = now;
             const int result = WiFi.scanComplete();
             if (result == WIFI_SCAN_RUNNING)
             {
@@ -134,57 +143,47 @@ namespace WifiScanner
 
     inline void drawPage(int encoderOrigin)
     {
-        const unsigned long now = millis();
-        if (displayHasDrawn && now - lastDisplayAt < 250)
+        static int lastRenderedNetwork = -1;
+
+        if (state != State::Done)
             return;
 
-        displayHasDrawn = true;
-        lastDisplayAt = now;
-
-        switch (state)
+        if (networkCount <= 0)
         {
-        case State::Idle:
-        case State::Scanning:
-        {
-            const unsigned long elapsed = now - scanStartedAt;
-            const int dotCount = (elapsed / 400) % 4;
-            char scanMessage[20];
-            snprintf(scanMessage, sizeof(scanMessage), "Scanning%s",
-                     dotCount == 0 ? "." : dotCount == 1 ? ".."
-                                       : dotCount == 2   ? "..."
-                                                         : "....");
-            oled.DrawWifiPage(scanMessage);
-            break;
-        }
+            if (displayHasDrawn)
+                return;
 
-        case State::Done:
             if (networkCount < 0)
             {
                 oled.DrawMessagePage("Wifi Scan", "Scan Error");
             }
-            else if (networkCount == 0)
+            else
             {
                 oled.DrawMessagePage("Wifi Scan", "No Network Found");
             }
-            else
-            {
-                const int selectedNetwork =
-                    getNavPos_BasedOnEncoder(getEncoderPos(), encoderOrigin,
-                                             networkCount);
-
-                char signalText[24];
-                snprintf(signalText, sizeof(signalText), "Signal: %d dBm",
-                         signalStrengths[selectedNetwork]);
-
-                char accessPointText[20];
-                snprintf(accessPointText, sizeof(accessPointText), "AP %d/%d",
-                         selectedNetwork + 1, totalNetworkCount);
-
-                oled.DrawMessagePage("Wifi Scan", ssids[selectedNetwork],
-                                     accessPointText, signalText);
-            }
-            break;
+            displayHasDrawn = true;
+            lastRenderedNetwork = -1;
+            return;
         }
+
+        const int selectedNetwork =
+            getNavPos_BasedOnEncoder(getEncoderPos(), encoderOrigin,
+                                     networkCount);
+        if (displayHasDrawn && lastRenderedNetwork == selectedNetwork)
+            return;
+
+        char signalText[24];
+        snprintf(signalText, sizeof(signalText), "Signal: %d dBm",
+                 signalStrengths[selectedNetwork]);
+
+        char accessPointText[20];
+        snprintf(accessPointText, sizeof(accessPointText), "AP %d/%d",
+                 selectedNetwork + 1, totalNetworkCount);
+
+        oled.DrawMessagePage("Wifi Scan", ssids[selectedNetwork],
+                             accessPointText, signalText);
+        displayHasDrawn = true;
+        lastRenderedNetwork = selectedNetwork;
     }
 }
 

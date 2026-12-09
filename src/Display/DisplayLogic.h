@@ -17,12 +17,12 @@ class OLEDManager
 private:
     U8G2_SH1106_128X64_NONAME_F_HW_I2C _u8g2; // OLED Display
     DisplayState _state;
-    BitmapAnim _wifiScanAnim;
     BitmapAnim _irCaptureAnim;
     BitmapAnim _irSendingAnim;
     const BitmapAnim *_lastAnim = nullptr;
     char _lastLine[24] = "";
     char _lastHint[32] = "";
+    uint8_t _batteryPercentage = 0;
 
     void drawlineTitle(const char *title)
     {
@@ -48,7 +48,6 @@ public:
         _u8g2.begin();
         _u8g2.setBusClock(800000);
 
-        _wifiScanAnim.init((const uint8_t *)WifiScanning_frames, 32, 32, WifiScanning_frames_COUNT, 21, 48, 8, ANIM_LOOP, ANIM_DIR_H, true, ANIM_MSB);
         _irCaptureAnim.init((const uint8_t *)IRCapture_frames, 32, 32, IRCapture_frames_COUNT, 21, 48, 8, ANIM_LOOP, ANIM_DIR_H, true, ANIM_MSB);
         _irSendingAnim.init((const uint8_t *)IRSending_frames, 32, 32, IRSending_frames_COUNT, 21, 48, 8, ANIM_LOOP, ANIM_DIR_H, true, ANIM_MSB);
     }
@@ -58,6 +57,11 @@ public:
         const uint8_t contrast = static_cast<uint8_t>(
             (static_cast<uint16_t>(percent) * 255 + 50) / 100);
         _u8g2.setContrast(contrast);
+    }
+
+    void setBatteryPercentage(uint8_t percentage)
+    {
+        _batteryPercentage = percentage;
     }
 
     void UpdateDisplay(uint8_t selectedMenu)
@@ -187,7 +191,13 @@ public:
 
     void DrawWifiPage(const char *label)
     {
-        DrawMassagePageWithAnim(label, " ", _wifiScanAnim);
+        invalidateAnimCache();
+        _u8g2.firstPage();
+        do
+        {
+            _u8g2.setFont(u8g2_font_helvB08_tr);
+            _u8g2.drawStr(FindCenter(_u8g2.getStrWidth(label)), 36, label);
+        } while (_u8g2.nextPage());
     }
 
     void DrawJetVectorScene(uint8_t jetX, bool missileActive,
@@ -311,6 +321,24 @@ public:
         } while (_u8g2.nextPage());
     }
 
+    void DrawBattery(uint8_t Persentage)
+    {
+        // rect 10
+        _u8g2.setDrawColor(1);
+        _u8g2.drawFrame(3, 55, 13, 6);
+        // rect 11
+        _u8g2.drawFrame(16, 57, 1, 3);
+        // string 13
+        // rect 13
+        _u8g2.drawBox(5, 57, (Persentage * 9) / 100, 2);
+
+        char Buf[5];
+        snprintf(Buf, sizeof(Buf), "%d%%", Persentage);
+
+        _u8g2.setFont(u8g2_font_5x7_tr);
+        _u8g2.drawStr(19, 61, Buf);
+    }
+
     void DrawMenu(uint8_t n)
     {
         uint8_t indeksMax = n < numOfMenu - 1 ? n + 1 : 0;
@@ -346,5 +374,6 @@ public:
         // rect 9
         _u8g2.drawFrame(4, 22, 20, 20);
         _u8g2.drawXBMP(4, 22, 20, 20, MenuAllArray[n]);
+        DrawBattery(_batteryPercentage);
     }
 };

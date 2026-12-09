@@ -2,11 +2,13 @@
 #define LOGIC_H
 
 #include "Runtime.h"
+#include "Battery.h"
 #include "Wifi/WifiScan.h"
 #include "IR/IR_Clone.h"
 #include "DistanceMeasure/Distance.h"
 #include "Game/JetVector.h"
 #include "Setting/Setting.h"
+#include "Bluetooth/BluetoothScan.h"
 
 namespace ConsoleLogicDetail
 {
@@ -17,7 +19,8 @@ namespace ConsoleLogicDetail
         IrClone,
         Distance,
         Settings,
-        JetVector
+        JetVector,
+        BluetoothScan
     };
 
     extern Page activePage;
@@ -33,6 +36,8 @@ namespace ConsoleLogicDetail
             IRClone::exit();
         else if (activePage == Page::Settings)
             Setting::exit();
+        else if (activePage == Page::BluetoothScan)
+            BluetoothScanner::reset();
         buzzer.playOnceTone(NOTE_E6, 100);
         activePage = Page::Menu;
         encoderOrigin = getEncoderPos() - selectedMenuIndex;
@@ -43,6 +48,13 @@ namespace ConsoleLogicDetail
 
     inline void handleButtonShortPress()
     {
+        if (activePage == Page::BluetoothScan)
+        {
+            if (!BluetoothScanner::isScanning())
+                BluetoothScanner::startScan();
+            return;
+        }
+
         if (activePage == Page::IrClone)
         {
             IRClone::handleShortPress();
@@ -81,6 +93,10 @@ namespace ConsoleLogicDetail
             JetVectorGame::initialize();
             getEncoderDirection();
             break;
+        case 5:
+            activePage = Page::BluetoothScan;
+            BluetoothScanner::enter();
+            break;
         default:
             break;
         }
@@ -105,6 +121,21 @@ namespace ConsoleLogicDetail
 
         previousMenuIndex = selectedMenuIndex;
         buzzer.playOnceTone(NOTE_A6, 15);
+        oled.UpdateDisplay(selectedMenuIndex);
+    }
+
+    inline void refreshMenuBattery()
+    {
+        static uint32_t lastBatteryRefresh = millis();
+        const uint32_t now = millis();
+        constexpr uint32_t batteryRefreshInterval = 2000;
+
+        if (activePage != Page::Menu ||
+            now - lastBatteryRefresh < batteryRefreshInterval)
+            return;
+
+        lastBatteryRefresh = now;
+        oled.setBatteryPercentage(readBattery());
         oled.UpdateDisplay(selectedMenuIndex);
     }
 
@@ -143,7 +174,13 @@ namespace ConsoleLogicDetail
         case Page::JetVector:
             JetVectorGame::update();
             break;
+        case Page::BluetoothScan:
+            BluetoothScanner::update();
+            BluetoothScanner::drawPage(encoderOrigin);
+            break;
         }
+
+        refreshMenuBattery();
     }
 }
 

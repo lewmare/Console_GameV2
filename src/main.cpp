@@ -14,6 +14,17 @@ OLEDManager oled;
 
 #include "Game/JetVector.h"
 #include "Setting/Setting.h"
+#include "Bluetooth/BluetoothScan.h"
+
+volatile BluetoothScanner::State BluetoothScanner::state = BluetoothScanner::State::Idle;
+BLEScan *BluetoothScanner::bleScan = nullptr;
+BluetoothScanner::DeviceInfo BluetoothScanner::devices[BluetoothScanner::MAX_DEVICES] = {};
+uint8_t BluetoothScanner::deviceCount = 0;
+uint32_t BluetoothScanner::scanStartedAt = 0;
+volatile bool BluetoothScanner::displayHasDrawn = false;
+bool BluetoothScanner::initialized = false;
+portMUX_TYPE BluetoothScanner::resultsMux = portMUX_INITIALIZER_UNLOCKED;
+BluetoothScanner::DeviceCallback BluetoothScanner::deviceCallback;
 
 #include "Logic.h"
 
@@ -30,10 +41,10 @@ void setup()
 
   IRClone::begin(PIN_IR_RX, PIN_IR_TX);
   DistanceMeasure::begin();
-
   WiFi.mode(WIFI_STA);
   WiFi.disconnect();
 
+  oled.setBatteryPercentage(readBattery());
   oled.UpdateDisplay(0);
 }
 

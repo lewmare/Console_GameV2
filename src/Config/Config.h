@@ -24,6 +24,10 @@
 #define Trig 23
 #define Echo 19
 
+//BATTERY
+
+#define BATTERY 32
+
 //GENERAL VAR
 
 constexpr const char *listMenu[] = {
@@ -32,6 +36,7 @@ constexpr const char *listMenu[] = {
     "Distance",
     "Settings",
     "JetVector",
+    "Bluetooth Scan"
 };
 
 constexpr int numOfMenu = sizeof(listMenu) / sizeof(listMenu[0]);

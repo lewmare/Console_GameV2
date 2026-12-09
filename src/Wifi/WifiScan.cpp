@@ -9,6 +9,6 @@ char ssids[MAX_NETWORKS][SSID_MAX_LENGTH] = {};
 int signalStrengths[MAX_NETWORKS] = {};
 unsigned long lastScanAt = 0;
 unsigned long scanStartedAt = 0;
-unsigned long lastDisplayAt = 0;
+unsigned long lastScanPollAt = 0;
 bool displayHasDrawn = false;
 }
