@@ -1,0 +1,141 @@
+#ifndef BLUETOOTH_MENU_H
+#define BLUETOOTH_MENU_H
+
+#include "Bluetooth/BluetoothScan.h"
+#include "Bluetooth/BluetoothJammer.h"
+
+namespace BluetoothMenu
+{
+    constexpr const char *listMenu[] = {
+        "Bluetooth Scan",
+        "Bluetooth Jammer",
+        "Unnamed 2",
+        "Unnamed 3"};
+
+    constexpr uint8_t numOfMenu =
+        sizeof(listMenu) / sizeof(listMenu[0]);
+
+    enum class BluetoothMenuState
+    {
+        Idle,
+        Scan,
+        Jammer
+    };
+
+    extern BluetoothMenuState state;
+
+    extern uint8_t selectedIndex;
+    extern uint8_t previousIndex;
+    extern bool active;
+
+    inline bool isActive()
+    {
+        return active;
+    }
+
+    inline void enter()
+    {
+        active = true;
+        selectedIndex = 0;
+        previousIndex = 0;
+        getEncoderDirection();
+        oled.DrawIconMenu(listMenu[selectedIndex],
+                          listMenu[numOfMenu - 1],
+                          listMenu[1],
+                          selectedIndex,
+                          numOfMenu,
+                          Menu_BluetoothPenetretionTesting_Icon_Icon);
+    }
+
+    inline void exit()
+    {
+        active = false;
+        BluetoothScanner::reset();
+        BluetoothJammer::reset();
+        state = BluetoothMenuState::Idle;
+    }
+
+    inline void handleShortPress(int encoderOrigin)
+    {
+        if (!active)
+            return;
+
+        switch (selectedIndex)
+        {
+        case 0:
+            active = false;
+            BluetoothScanner::enter();
+            BluetoothScanner::startScan();
+            buzzer.playOnceTone(NOTE_G7, 70);
+
+            state = BluetoothMenuState::Scan;
+
+            return;
+        case 1:
+            active = false;
+            BluetoothJammer::initialize();
+            BluetoothJammer::update();
+            buzzer.playOnceTone(NOTE_G7, 70);
+
+            state = BluetoothMenuState::Jammer;
+            return;
+        default:
+            buzzer.playOnceTone(NOTE_C5, 100);
+            return;
+        }
+        (void)encoderOrigin;
+    }
+
+    inline void updateMenu(uint8_t encoderOrigin)
+    {
+        getEncoderDirection();
+        selectedIndex =
+            getNavPos_BasedOnEncoder(getEncoderPos(), encoderOrigin,
+                                     numOfMenu);
+
+        if (previousIndex == selectedIndex)
+            return;
+
+        previousIndex = selectedIndex;
+        const uint8_t previousMenu =
+            (selectedIndex + numOfMenu - 1) % numOfMenu;
+        const uint8_t nextMenu =
+            (selectedIndex + 1) % numOfMenu;
+
+        oled.DrawIconMenu(listMenu[selectedIndex],
+                          listMenu[previousMenu],
+                          listMenu[nextMenu],
+                          selectedIndex,
+                          numOfMenu,
+                          Menu_BluetoothPenetretionTesting_Icon_Icon);
+        buzzer.playOnceTone(NOTE_A6, 15);
+    }
+
+    inline void update(uint8_t encoderOrigin)
+    {
+
+        if (active)
+        {
+            updateMenu(encoderOrigin);
+        }
+        else
+        {
+
+            switch (state)
+            {
+            case BluetoothMenuState::Scan:
+                BluetoothScanner::update();
+                BluetoothScanner::drawPage(encoderOrigin);
+                break;
+            case BluetoothMenuState::Jammer:
+                BluetoothJammer::adjustAndSweepChannels();
+                BluetoothJammer::update();
+                break;
+            default:
+                break;
+            }
+        }
+    }
+}
+
+#endif

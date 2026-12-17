@@ -31,6 +31,24 @@ private:
         _u8g2.drawHLine(0, 14, 128);
     }
 
+
+    void drawScrollBar(uint8_t selectedIndex, uint8_t settingCount)
+    {
+        if (settingCount == 0)
+            return;
+
+        _u8g2.setDrawColor(1);
+        const uint8_t position = settingCount == 1
+                                     ? 61
+                                     : 64 - 3 - ((64 - 6) * selectedIndex) / (settingCount - 1);
+        _u8g2.drawEllipse(125, position, 1, 2);
+
+        _u8g2.setDrawColor(2);
+        _u8g2.drawVLine(125, 0, 64);
+
+        _u8g2.setDrawColor(1);
+    }
+
     void invalidateAnimCache()
     {
         _lastAnim = nullptr;
@@ -256,14 +274,19 @@ public:
         _u8g2.sendBuffer();
     }
 
-    void DrawSetting(const char *n, const char *Pn, const char *Nn, uint8_t selectedIndex)
+    void DrawIconMenu(const char *selectedLabel,
+                      const char *previousLabel,
+                      const char *nextLabel,
+                      uint8_t selectedIndex,
+                      uint8_t itemCount,
+                      const uint8_t *const *icons)
     {
-        constexpr uint8_t settingCount =
-            sizeof(SettingIconArray) / sizeof(SettingIconArray[0]);
-        const uint8_t previousIndex = (selectedIndex + settingCount - 1) % settingCount;
-        const uint8_t nextIndex = (selectedIndex + 1) % settingCount;
-        const uint8_t outlineY =
-            3 + ((64 - 6) / (settingCount - 1) * selectedIndex);
+        if (itemCount == 0)
+            return;
+
+        selectedIndex %= itemCount;
+        const uint8_t previousIndex = (selectedIndex + itemCount - 1) % itemCount;
+        const uint8_t nextIndex = (selectedIndex + 1) % itemCount;
 
         invalidateAnimCache();
 
@@ -277,27 +300,52 @@ public:
             _u8g2.drawXBMP(3, 22, 120, 21, image_Setting_Selected_Outline_bits);
             // string 1
             _u8g2.setFont(u8g2_font_haxrcorp4089_tr);
-            _u8g2.drawStr(26, 14, Pn);
+            _u8g2.drawStr(26, 56, previousLabel);
             // string 2
-            _u8g2.drawStr(25, 56, Nn);
+            _u8g2.drawStr(25, 14, nextLabel);
             // string 3
-            _u8g2.drawStr(26, 35, n);
+            _u8g2.drawStr(26, 35, selectedLabel);
             // Icon 1
-            _u8g2.drawXBMP(6, 24, 16, 16, SettingIconArray[selectedIndex]);
+            _u8g2.drawXBMP(6, 24, 16, 16, icons[selectedIndex]);
             // Icon 2
-            _u8g2.drawXBMP(6, 3, 16, 16, SettingIconArray[previousIndex]);
+            _u8g2.drawXBMP(6, 3, 16, 16, icons[previousIndex]);
             // Icon 3
-            _u8g2.drawXBMP(6, 46, 16, 16, SettingIconArray[nextIndex]);
+            _u8g2.drawXBMP(6, 46, 16, 16, icons[nextIndex]);
+            drawScrollBar(selectedIndex, itemCount);
 
-            //========== ScrollBar
+        } while (_u8g2.nextPage());
+    }
 
-            // ellipse 16
-            _u8g2.drawEllipse(125, outlineY, 1, 2);
-            // line 16
-            _u8g2.setDrawColor(2);
-            _u8g2.drawLine(125, 0, 125, 63);
+    void DrawIconMenu(const char *selectedLabel,
+                      const char *previousLabel,
+                      const char *nextLabel,
+                      uint8_t selectedIndex,
+                      uint8_t itemCount,
+                      const uint8_t *icon)
+    {
+        if (itemCount == 0)
+            return;
+
+        selectedIndex %= itemCount;
+        invalidateAnimCache();
+
+        _u8g2.firstPage();
+        do
+        {
+            _u8g2.setFontMode(1);
+            _u8g2.setBitmapMode(1);
             _u8g2.setDrawColor(1);
+            _u8g2.drawXBMP(3, 22, 120, 21, image_Setting_Selected_Outline_bits);
 
+            _u8g2.setFont(u8g2_font_haxrcorp4089_tr);
+            _u8g2.drawStr(26, 56, previousLabel);
+            _u8g2.drawStr(25, 14, nextLabel);
+            _u8g2.drawStr(26, 35, selectedLabel);
+
+            _u8g2.drawXBMP(6, 24, 16, 16, icon);
+            _u8g2.drawXBMP(6, 3, 16, 16, icon);
+            _u8g2.drawXBMP(6, 46, 16, 16, icon);
+            drawScrollBar(selectedIndex, itemCount);
         } while (_u8g2.nextPage());
     }
 
@@ -363,14 +411,9 @@ public:
         _u8g2.drawXBMP(60, 2, 8, 5, image_SmallArrowUp_bits);
         // ButtonDown
         _u8g2.drawXBMP(60, 58, 8, 5, image_ButtonDown_bits);
-        // ellipse 16
-        _u8g2.drawEllipse(125, 3 + ((64 - 6) / (numOfMenu - 1) * n), 1, 2);
 
-        //============== ScrollBar
+        drawScrollBar(n, numOfMenu);
 
-        // line 16
-        _u8g2.setDrawColor(2);
-        _u8g2.drawLine(125, 0, 125, 63);
         // rect 9
         _u8g2.drawFrame(4, 22, 20, 20);
         _u8g2.drawXBMP(4, 22, 20, 20, MenuAllArray[n]);

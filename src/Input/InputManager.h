@@ -176,8 +176,8 @@ static inline void initInputRotary(uint8_t pinCLK, uint8_t pinDT, uint8_t pinSW)
   rotaryEncoder.dtPin = pinDT;
   rotaryEncoder.switchPin = pinSW;
 
-  pinMode(pinCLK, INPUT);
-  pinMode(pinDT, INPUT);
+  pinMode(pinCLK, INPUT_PULLUP);
+  pinMode(pinDT, INPUT_PULLUP);
   rotaryEncoder.lastAB = static_cast<uint8_t>(
       (digitalRead(pinCLK) << 1) | digitalRead(pinDT));
   rotaryEncoder.transitionSum = 0;

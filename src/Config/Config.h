@@ -5,19 +5,19 @@
 
 //ROTARY
 #define PIN_CLK 16
-#define PIN_DT 14
+#define PIN_DT 17
 #define PIN_SW 15
 //BUZZER
-#define PIN_BUZZER 17
+#define PIN_BUZZER 12
 
 //BUTTON
 
-#define PIN_BUTTON_1 15
+#define PIN_BUTTON_1 4
 
 //IR
 
-#define PIN_IR_RX 13
-#define PIN_IR_TX 4
+#define PIN_IR_RX 14
+#define PIN_IR_TX 13
 
 // ULTRASONIC SENSOR
 
@@ -36,7 +36,7 @@ constexpr const char *listMenu[] = {
     "Distance",
     "Settings",
     "JetVector",
-    "Bluetooth Scan"
+    "Bluetooth Control"
 };
 
 constexpr int numOfMenu = sizeof(listMenu) / sizeof(listMenu[0]);

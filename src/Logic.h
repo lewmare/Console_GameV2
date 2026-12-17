@@ -8,7 +8,7 @@
 #include "DistanceMeasure/Distance.h"
 #include "Game/JetVector.h"
 #include "Setting/Setting.h"
-#include "Bluetooth/BluetoothScan.h"
+#include "Bluetooth/BluetoothMenu.h"
 
 namespace ConsoleLogicDetail
 {
@@ -20,7 +20,7 @@ namespace ConsoleLogicDetail
         Distance,
         Settings,
         JetVector,
-        BluetoothScan
+        BluetoothControl
     };
 
     extern Page activePage;
@@ -36,8 +36,8 @@ namespace ConsoleLogicDetail
             IRClone::exit();
         else if (activePage == Page::Settings)
             Setting::exit();
-        else if (activePage == Page::BluetoothScan)
-            BluetoothScanner::reset();
+        else if (activePage == Page::BluetoothControl)
+            BluetoothMenu::exit();
         buzzer.playOnceTone(NOTE_E6, 100);
         activePage = Page::Menu;
         encoderOrigin = getEncoderPos() - selectedMenuIndex;
@@ -48,10 +48,9 @@ namespace ConsoleLogicDetail
 
     inline void handleButtonShortPress()
     {
-        if (activePage == Page::BluetoothScan)
+        if (activePage == Page::BluetoothControl)
         {
-            if (!BluetoothScanner::isScanning())
-                BluetoothScanner::startScan();
+            BluetoothMenu::handleShortPress(encoderOrigin);
             return;
         }
 
@@ -94,8 +93,8 @@ namespace ConsoleLogicDetail
             getEncoderDirection();
             break;
         case 5:
-            activePage = Page::BluetoothScan;
-            BluetoothScanner::enter();
+            activePage = Page::BluetoothControl;
+            BluetoothMenu::enter();
             break;
         default:
             break;
@@ -174,9 +173,8 @@ namespace ConsoleLogicDetail
         case Page::JetVector:
             JetVectorGame::update();
             break;
-        case Page::BluetoothScan:
-            BluetoothScanner::update();
-            BluetoothScanner::drawPage(encoderOrigin);
+        case Page::BluetoothControl:
+            BluetoothMenu::update(encoderOrigin);
             break;
         }
 

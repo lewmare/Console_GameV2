@@ -15,6 +15,8 @@
 // ===== Storage limits =====
 #define IR_MAX_SIGNALS 5
 #define IR_MAX_RAW_LEN 200
+#define IR_TEST_SLOT IR_MAX_SIGNALS
+#define IR_SEND_SLOT_COUNT (IR_MAX_SIGNALS + 1)
 
 // ============================================================
 // STRUCTS & ENUMS
@@ -110,7 +112,10 @@ public:
         if (_sendActive)
             return IR_SEND_BUSY;
 
-        if (!_irrecv || !_irsend || !_signals[_selectedIdx].valid || repeat == 0)
+        if (!_irrecv || !_irsend || repeat == 0)
+            return IR_SEND_EMPTY;
+
+        if (_selectedIdx != IR_TEST_SLOT && !_signals[_selectedIdx].valid)
             return IR_SEND_EMPTY;
 
         _irrecv->disableIRIn();
@@ -140,14 +145,21 @@ public:
             return IR_SEND_OK;
         }
 
-        const IRSignalData &s = _signals[_selectedIdx];
-        if (s.isRaw)
+        if (_selectedIdx == IR_TEST_SLOT)
         {
-            _irsend->sendRaw(s.rawData, s.rawLen, 38);
+            _irsend->send(NEC, 0x20DF10EFUL, 32);
         }
         else
         {
-            _irsend->send(s.protocol, s.value, s.bits);
+            const IRSignalData &s = _signals[_selectedIdx];
+            if (s.isRaw)
+            {
+                _irsend->sendRaw(s.rawData, s.rawLen, 38);
+            }
+            else
+            {
+                _irsend->send(s.protocol, s.value, s.bits);
+            }
         }
 
         const unsigned long sendCompletedAt = millis();
@@ -194,6 +206,20 @@ public:
                       _signals[_selectedIdx].valid ? "isi" : "kosong");
     }
 
+    void nextSendSlot()
+    {
+        _selectedIdx = (_selectedIdx + 1) % IR_SEND_SLOT_COUNT;
+        Serial.printf("[IR] Send slot → %s\n",
+                      _selectedIdx == IR_TEST_SLOT ? "TX Test" : slotLabel().c_str());
+    }
+
+    void prevSendSlot()
+    {
+        _selectedIdx = (_selectedIdx - 1 + IR_SEND_SLOT_COUNT) % IR_SEND_SLOT_COUNT;
+        Serial.printf("[IR] Send slot → %s\n",
+                      _selectedIdx == IR_TEST_SLOT ? "TX Test" : slotLabel().c_str());
+    }
+
     // Set slot langsung ke index tertentu (0-based)
     void setSlot(int idx)
     {
@@ -207,6 +233,8 @@ public:
     // Cek apakah slot tertentu sudah terisi
     bool slotHasSignal(int idx) const
     {
+        if (idx == IR_TEST_SLOT)
+            return true;
         if (idx < 0 || idx >= IR_MAX_SIGNALS)
             return false;
         return _signals[idx].valid;
@@ -215,6 +243,8 @@ public:
     // Deskripsi slot tertentu (bukan hanya selected)
     String describeSlot(int idx) const
     {
+        if (idx == IR_TEST_SLOT)
+            return "NEC 32bit";
         if (idx < 0 || idx >= IR_MAX_SIGNALS)
             return "(invalid)";
         const IRSignalData &s = _signals[idx];
@@ -240,6 +270,8 @@ public:
     // "SAMSUNG 32bit" atau "RAW 67pulses"
     String describeSelected() const
     {
+        if (_selectedIdx == IR_TEST_SLOT)
+            return "NEC 32bit";
         const IRSignalData &s = _signals[_selectedIdx];
         if (!s.valid)
             return "(empty)";
@@ -258,6 +290,8 @@ public:
     // "2/5"
     String slotLabel() const
     {
+        if (_selectedIdx == IR_TEST_SLOT)
+            return "TX Test";
         char b[8];
         snprintf(b, sizeof(b), "%d/%d", _selectedIdx + 1, IR_MAX_SIGNALS);
         return String(b);

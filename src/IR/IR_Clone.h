@@ -30,6 +30,7 @@ namespace IRClone
         menu.onCaptureOrSend = false;
         menu.lastSelectedMenuIndex = 0;
         menu.textDirty = true;
+        manager.setSlot(0);
         oled.DrawIRMenuPage(menu.selectedMenu);
     }
 
@@ -81,12 +82,18 @@ namespace IRClone
             menu.textDirty = true;
             if (encoderDirection > 0)
             {
-                manager.nextSlot();
+                if (menu.selectedMenu == 1)
+                    manager.nextSendSlot();
+                else
+                    manager.nextSlot();
                 buzzer.playOnceTone(NOTE_A6, 15);
             }
             else
             {
-                manager.prevSlot();
+                if (menu.selectedMenu == 1)
+                    manager.prevSendSlot();
+                else
+                    manager.prevSlot();
                 buzzer.playOnceTone(NOTE_AS5, 15);
             }
         }

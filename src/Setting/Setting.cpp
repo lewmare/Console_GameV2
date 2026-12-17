@@ -248,10 +248,12 @@ void LaunchSetting(int encoderOrigin)
         (Setting_Indeksmenu + numOfListSetting - 1) % numOfListSetting;
     const uint8_t nextIndex =
         (Setting_Indeksmenu + 1) % numOfListSetting;
-    oled.DrawSetting(listSetting[Setting_Indeksmenu],
-                     listSetting[previousIndex],
-                     listSetting[nextIndex],
-                     Setting_Indeksmenu);
+    oled.DrawIconMenu(listSetting[Setting_Indeksmenu],
+                      listSetting[previousIndex],
+                      listSetting[nextIndex],
+                      Setting_Indeksmenu,
+                      numOfListSetting,
+                      SettingIconArray);
     Setting_PrevIndeksmenu = Setting_Indeksmenu;
     buzzer.playOnceTone(NOTE_A6, 15);
 }
