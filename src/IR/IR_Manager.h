@@ -63,6 +63,10 @@ public:
         cancelSend();
         _irrecv.reset(new IRrecv(rxPin, bufSize, 15, true));
         _irsend.reset(new IRsend(txPin));
+#if DECODE_HASH
+        // Avoid treating short noise bursts as valid UNKNOWN/RAW signals.
+        _irrecv->setUnknownThreshold(MIN_UNKNOWN_RAW_LEN);
+#endif
         _irrecv->enableIRIn();
         _irsend->begin();
         Serial.printf("[IR] Ready | RX:%d TX:%d\n", rxPin, txPin);
@@ -81,6 +85,10 @@ public:
         if (_results.repeat)
         {
             res = IR_RESULT_REPEAT;
+        }
+        else if (_results.decode_type == UNKNOWN && _results.overflow)
+        {
+            res = IR_RESULT_NONE;
         }
         else if ((millis() - _lastRecvMs) < DUPLICATE_WINDOW_MS)
         {
@@ -313,6 +321,7 @@ private:
     bool _sendFinishing = false;
 
     static const uint16_t DUPLICATE_WINDOW_MS = 300;
+    static const uint16_t MIN_UNKNOWN_RAW_LEN = 20;
 
     void _store(int idx, const decode_results &r)
     {

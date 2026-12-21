@@ -5,5 +5,10 @@ namespace BluetoothJammer
     SPIClass *sp = nullptr;
     RF24 radio(27, 26, 19909090);
 
+    bool isJammering = false;
+    bool previousJammerState = false;
+
     uint8_t i = 45, ptr_hop = 0, flag = 0;
+    uint8_t IndexChannelType = 0;
+    uint8_t lastIndexChannelType = 0;
 }

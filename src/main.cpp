@@ -32,7 +32,7 @@ void setup()
 {
   Serial.begin(115200);
 
-  oled.begin(Menu);
+  oled.begin();
 
   buzzer.init(PIN_BUZZER, 100, 0);
   Setting::begin();
@@ -45,7 +45,7 @@ void setup()
   WiFi.disconnect();
 
   oled.setBatteryPercentage(readBattery());
-  oled.UpdateDisplay(0);
+  oled.DrawMainMenu(0);
 }
 
 void loop()

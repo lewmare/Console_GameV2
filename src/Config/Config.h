@@ -21,12 +21,12 @@
 
 // ULTRASONIC SENSOR
 
-#define Trig 23
-#define Echo 19
+#define Trig 32
+#define Echo 33
 
 //BATTERY
 
-#define BATTERY 32
+#define BATTERY 35
 
 //GENERAL VAR
 

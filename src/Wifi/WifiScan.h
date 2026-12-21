@@ -81,6 +81,7 @@ namespace WifiScanner
 
     inline void update()
     {
+        static bool scanningPageDrawn = false;
         const unsigned long now = millis();
 
         switch (state)
@@ -92,7 +93,7 @@ namespace WifiScanner
                 scanStartedAt = now;
                 lastScanPollAt = now;
                 displayHasDrawn = false;
-                oled.DrawWifiPage("Scanning");
+                scanningPageDrawn = false;
 
                 const int result =
                     WiFi.scanNetworks(true, true, false, SCAN_DWELL_MS, 0);
@@ -110,6 +111,12 @@ namespace WifiScanner
 
         case State::Scanning:
         {
+            if (!scanningPageDrawn)
+            {
+                oled.DrawProcessPage(Process_scanning, "Scanning...");
+                scanningPageDrawn = true;
+            }
+
             if (now - lastScanPollAt < SCAN_POLL_INTERVAL_MS)
                 break;
 

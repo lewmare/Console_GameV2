@@ -2,6 +2,7 @@
 #define LOGIC_H
 
 #include "Runtime.h"
+
 #include "Battery.h"
 #include "Wifi/WifiScan.h"
 #include "IR/IR_Clone.h"
@@ -42,8 +43,7 @@ namespace ConsoleLogicDetail
         activePage = Page::Menu;
         encoderOrigin = getEncoderPos() - selectedMenuIndex;
         previousMenuIndex = selectedMenuIndex;
-        oled.ChangeState(Menu);
-        oled.UpdateDisplay(selectedMenuIndex);
+        oled.DrawMainMenu(selectedMenuIndex);
     }
 
     inline void handleButtonShortPress()
@@ -120,7 +120,7 @@ namespace ConsoleLogicDetail
 
         previousMenuIndex = selectedMenuIndex;
         buzzer.playOnceTone(NOTE_A6, 15);
-        oled.UpdateDisplay(selectedMenuIndex);
+        oled.DrawMainMenu(selectedMenuIndex);
     }
 
     inline void refreshMenuBattery()
@@ -135,7 +135,7 @@ namespace ConsoleLogicDetail
 
         lastBatteryRefresh = now;
         oled.setBatteryPercentage(readBattery());
-        oled.UpdateDisplay(selectedMenuIndex);
+        oled.DrawMainMenu(selectedMenuIndex);
     }
 
     inline void ConsoleLogic()

@@ -39,12 +39,11 @@ namespace BluetoothMenu
         selectedIndex = 0;
         previousIndex = 0;
         getEncoderDirection();
-        oled.DrawIconMenu(listMenu[selectedIndex],
+        oled.DrawMenu(listMenu[selectedIndex],
                           listMenu[numOfMenu - 1],
                           listMenu[1],
                           selectedIndex,
-                          numOfMenu,
-                          Menu_BluetoothPenetretionTesting_Icon_Icon);
+                          numOfMenu);
     }
 
     inline void exit()
@@ -55,10 +54,19 @@ namespace BluetoothMenu
         state = BluetoothMenuState::Idle;
     }
 
-    inline void handleShortPress(int encoderOrigin)
+    inline void handleShortPress(uint8_t encoderOrigin)
     {
         if (!active)
+        {
+            if (state == BluetoothMenuState::Scan &&
+                (BluetoothScanner::state == BluetoothScanner::State::Done ||
+                 BluetoothScanner::state == BluetoothScanner::State::Error))
+            {
+                BluetoothScanner::startScan();
+                buzzer.playOnceTone(NOTE_G7, 70);
+            }
             return;
+        }
 
         switch (selectedIndex)
         {
@@ -74,7 +82,7 @@ namespace BluetoothMenu
         case 1:
             active = false;
             BluetoothJammer::initialize();
-            BluetoothJammer::update();
+            BluetoothJammer::update(encoderOrigin);
             buzzer.playOnceTone(NOTE_G7, 70);
 
             state = BluetoothMenuState::Jammer;
@@ -102,12 +110,11 @@ namespace BluetoothMenu
         const uint8_t nextMenu =
             (selectedIndex + 1) % numOfMenu;
 
-        oled.DrawIconMenu(listMenu[selectedIndex],
+        oled.DrawMenu(listMenu[selectedIndex],
                           listMenu[previousMenu],
                           listMenu[nextMenu],
                           selectedIndex,
-                          numOfMenu,
-                          Menu_BluetoothPenetretionTesting_Icon_Icon);
+                          numOfMenu);
         buzzer.playOnceTone(NOTE_A6, 15);
     }
 
@@ -128,8 +135,8 @@ namespace BluetoothMenu
                 BluetoothScanner::drawPage(encoderOrigin);
                 break;
             case BluetoothMenuState::Jammer:
-                BluetoothJammer::adjustAndSweepChannels();
-                BluetoothJammer::update();
+                BluetoothJammer::update(encoderOrigin);
+                BluetoothJammer::drawJammerPage();
                 break;
             default:
                 break;

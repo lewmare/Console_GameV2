@@ -1,6 +1,13 @@
 #ifndef HELPERFUNCTION_H
 #define HELPERFUNCTION_H
 
+struct DictItem
+{
+  const char *key;
+  const uint8_t *value;
+  uint8_t size;   
+};
+
 static inline uint8_t modPositif(int value, int modulus)
 {
   int remainder = value % modulus;

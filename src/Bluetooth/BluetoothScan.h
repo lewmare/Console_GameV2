@@ -13,19 +13,23 @@ namespace BluetoothScanner
 {
     constexpr uint8_t MAX_DEVICES = 20;
     constexpr uint8_t NAME_MAX_LENGTH = 33;
-    constexpr uint8_t ADDRESS_LENGTH = 18;
-    constexpr uint32_t BLE_SCAN_DURATION_SECONDS = 5;
-    constexpr uint32_t BLE_SCAN_TIMEOUT_MS = 8000;
-    constexpr uint8_t CLASSIC_INQUIRY_LENGTH = 6;
-    constexpr uint32_t CLASSIC_SCAN_TIMEOUT_MS = 30000;
-    constexpr uint32_t CLASSIC_START_DELAY_MS = 150;
+    constexpr uint32_t BLE_SCAN_DURATION_SECONDS = 2;
+    constexpr uint32_t BLE_SCAN_TIMEOUT_MS = 4000;
+    constexpr uint16_t BLE_SCAN_INTERVAL = 100;
+    constexpr uint16_t BLE_SCAN_WINDOW = 90;
+    constexpr uint8_t CLASSIC_INQUIRY_LENGTH = 3;
+    constexpr uint32_t CLASSIC_SCAN_TIMEOUT_MS = 8000;
+    constexpr uint32_t CLASSIC_START_DELAY_MS = 200;
+    constexpr uint32_t SCAN_COOLDOWN_MS = 4000;
 
     enum class State
     {
         Idle,
         ScanningBLE,
+        StoppingBLE,
         StartingClassic,
         ScanningClassic,
+        CoolingDown,
         Done,
         Error
     };
@@ -39,7 +43,7 @@ namespace BluetoothScanner
     struct DeviceInfo
     {
         char name[NAME_MAX_LENGTH];
-        char address[ADDRESS_LENGTH];
+        uint8_t address[ESP_BD_ADDR_LEN];
         int rssi;
         uint8_t transports;
     };
@@ -57,18 +61,40 @@ namespace BluetoothScanner
     {
         const State currentState = state;
         return currentState == State::ScanningBLE ||
+               currentState == State::StoppingBLE ||
                currentState == State::StartingClassic ||
-               currentState == State::ScanningClassic;
+               currentState == State::ScanningClassic ||
+               currentState == State::CoolingDown;
     }
 
-    inline int upsertDevice(const char *address, const char *name, int rssi,
+    inline void sortBySignal(DeviceInfo *items, uint8_t count)
+    {
+        for (uint8_t i = 1; i < count; ++i)
+        {
+            DeviceInfo item = items[i];
+            int j = i;
+            while (j > 0 && item.rssi > items[j - 1].rssi)
+            {
+                items[j] = items[j - 1];
+                --j;
+            }
+            items[j] = item;
+        }
+    }
+
+    inline int upsertDevice(const uint8_t *address, const char *name, int rssi,
                             uint8_t transport)
     {
+        if (address == nullptr)
+            return -1;
+
+        const bool hasName = name != nullptr && name[0] != '\0' &&
+                             strcmp(name, "<unnamed>") != 0;
         int index = -1;
         portENTER_CRITICAL(&resultsMux);
         for (uint8_t i = 0; i < deviceCount; ++i)
         {
-            if (strcasecmp(devices[i].address, address) == 0)
+            if (memcmp(devices[i].address, address, ESP_BD_ADDR_LEN) == 0)
             {
                 index = i;
                 break;
@@ -79,20 +105,20 @@ namespace BluetoothScanner
         {
             index = deviceCount++;
             devices[index].rssi = -127;
+            memcpy(devices[index].address, address, ESP_BD_ADDR_LEN);
         }
 
         if (index >= 0)
         {
             DeviceInfo &device = devices[index];
-            strlcpy(device.address, address, sizeof(device.address));
             device.transports |= transport;
             if (rssi != -127)
                 device.rssi = rssi;
 
-            if (name != nullptr && name[0] != '\0' &&
-                strcmp(name, "<unnamed>") != 0)
+            if (hasName)
             {
-                strlcpy(device.name, name, sizeof(device.name));
+                if (strcmp(device.name, name) != 0)
+                    strlcpy(device.name, name, sizeof(device.name));
             }
             else if (device.name[0] == '\0')
             {
@@ -108,13 +134,13 @@ namespace BluetoothScanner
     public:
         void onResult(BLEAdvertisedDevice advertisedDevice) override
         {
-            const std::string address =
-                advertisedDevice.getAddress().toString();
+            BLEAddress address = advertisedDevice.getAddress();
             const std::string name = advertisedDevice.haveName()
                                          ? advertisedDevice.getName()
-                                         : std::string("<unnamed>");
+                                         : std::string();
 
-            upsertDevice(address.c_str(), name.c_str(),
+            upsertDevice(*address.getNative(),
+                         name.empty() ? nullptr : name.c_str(),
                          advertisedDevice.getRSSI(), BLE_TRANSPORT);
         }
     };
@@ -127,13 +153,6 @@ namespace BluetoothScanner
         if (event == ESP_BT_GAP_DISC_RES_EVT &&
             state == State::ScanningClassic)
         {
-            char address[ADDRESS_LENGTH];
-            snprintf(address, sizeof(address),
-                     "%02X:%02X:%02X:%02X:%02X:%02X",
-                     param->disc_res.bda[0], param->disc_res.bda[1],
-                     param->disc_res.bda[2], param->disc_res.bda[3],
-                     param->disc_res.bda[4], param->disc_res.bda[5]);
-
             char name[NAME_MAX_LENGTH] = "";
             int rssi = -127;
 
@@ -181,7 +200,8 @@ namespace BluetoothScanner
                 }
             }
 
-            upsertDevice(address, name, rssi, CLASSIC_TRANSPORT);
+            upsertDevice(param->disc_res.bda, name, rssi,
+                         CLASSIC_TRANSPORT);
             return;
         }
 
@@ -189,7 +209,8 @@ namespace BluetoothScanner
             param->disc_st_chg.state == ESP_BT_GAP_DISCOVERY_STOPPED &&
             state == State::ScanningClassic)
         {
-            state = State::Done;
+            state = State::CoolingDown;
+            scanStartedAt = millis();
             displayHasDrawn = false;
             Serial.println("[Bluetooth] Classic inquiry and name discovery complete");
         }
@@ -199,8 +220,7 @@ namespace BluetoothScanner
     {
         if (state == State::ScanningBLE)
         {
-            state = State::StartingClassic;
-            scanStartedAt = millis();
+            state = State::StoppingBLE;
             displayHasDrawn = false;
             Serial.println("[Bluetooth] BLE scan complete");
         }
@@ -227,10 +247,10 @@ namespace BluetoothScanner
             return false;
         }
 
-        bleScan->setAdvertisedDeviceCallbacks(&deviceCallback, true);
+        bleScan->setAdvertisedDeviceCallbacks(&deviceCallback, false);
         bleScan->setActiveScan(true);
-        bleScan->setInterval(100);
-        bleScan->setWindow(60);
+        bleScan->setInterval(BLE_SCAN_INTERVAL);
+        bleScan->setWindow(BLE_SCAN_WINDOW);
         initialized = true;
         return true;
     }
@@ -244,6 +264,9 @@ namespace BluetoothScanner
 
     inline void startScan()
     {
+        if (isScanning())
+            return;
+
         if (!initialize())
             return;
 
@@ -252,6 +275,7 @@ namespace BluetoothScanner
         deviceCount = 0;
         portEXIT_CRITICAL(&resultsMux);
 
+        bleScan->clearResults();
         displayHasDrawn = false;
         scanStartedAt = millis();
         state = State::ScanningBLE;
@@ -275,7 +299,23 @@ namespace BluetoothScanner
             state = State::Error;
             displayHasDrawn = false;
             bleScan->stop();
+            bleScan->clearResults();
             Serial.println("[Bluetooth] BLE scan timed out");
+            return;
+        }
+
+        if (state == State::StoppingBLE)
+        {
+            if (bleScan != nullptr)
+            {
+                bleScan->stop();
+                bleScan->clearResults();
+            }
+
+            state = State::StartingClassic;
+            scanStartedAt = now;
+            displayHasDrawn = false;
+            Serial.println("[Bluetooth] BLE stopped; switching to Classic");
             return;
         }
 
@@ -299,6 +339,14 @@ namespace BluetoothScanner
             {
                 Serial.println("[Bluetooth] Classic inquiry started");
             }
+            return;
+        }
+
+        if (state == State::CoolingDown &&
+            now - scanStartedAt >= SCAN_COOLDOWN_MS)
+        {
+            state = State::Done;
+            Serial.println("[Bluetooth] Cooldown complete");
             return;
         }
 
@@ -329,17 +377,20 @@ namespace BluetoothScanner
         }
 
         if (state == State::ScanningBLE ||
+            state == State::StoppingBLE ||
             state == State::StartingClassic ||
             state == State::ScanningClassic)
         {
             if (!displayHasDrawn)
             {
                 const char *status = "Scanning BLE";
-                if (state == State::StartingClassic)
-                    status = "Starting Classic";
+                if (state == State::StoppingBLE)
+                    status = "Stopping BLE";
+                else if (state == State::StartingClassic)
+                    status = "Switching BT";
                 else if (state == State::ScanningClassic)
                     status = "Scanning Classic";
-                oled.DrawWifiPage(status);
+                oled.DrawProcessPage(Process_scanning, status);
                 displayHasDrawn = true;
             }
             return;
@@ -364,6 +415,7 @@ namespace BluetoothScanner
         count = deviceCount;
         memcpy(snapshot, devices, count * sizeof(DeviceInfo));
         portEXIT_CRITICAL(&resultsMux);
+        sortBySignal(snapshot, count);
 
         if (count == 0)
         {
@@ -417,8 +469,14 @@ namespace BluetoothScanner
     {
         const State previousState = state;
         state = State::Idle;
-        if (previousState == State::ScanningBLE && bleScan != nullptr)
+        if ((previousState == State::ScanningBLE ||
+             previousState == State::StoppingBLE ||
+             previousState == State::StartingClassic) &&
+            bleScan != nullptr)
+        {
             bleScan->stop();
+            bleScan->clearResults();
+        }
         else if (previousState == State::ScanningClassic)
             esp_bt_gap_cancel_discovery();
 
