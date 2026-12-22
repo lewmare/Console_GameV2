@@ -3,13 +3,14 @@
 
 #include "Bluetooth/BluetoothScan.h"
 #include "Bluetooth/BluetoothJammer.h"
+#include "Bluetooth/BluetoothWaterPlant.h"
 
 namespace BluetoothMenu
 {
     constexpr const char *listMenu[] = {
         "Bluetooth Scan",
         "Bluetooth Jammer",
-        "Unnamed 2",
+        "Water Plant",
         "Unnamed 3"};
 
     constexpr uint8_t numOfMenu =
@@ -87,6 +88,27 @@ namespace BluetoothMenu
 
             state = BluetoothMenuState::Jammer;
             return;
+        case 2:
+        {
+            if (BluetoothWaterPlant::sendSignal() ==
+                BluetoothWaterPlant::PAYLOAD_LENGTH)
+            {
+                oled.DrawMessagePage("Water Plant",
+                                     "Encrypted signal sent",
+                                     "XOR key: 0x5A",
+                                     "Hold: exit");
+                buzzer.playOnceTone(NOTE_G7, 70);
+            }
+            else
+            {
+                oled.DrawMessagePage("Water Plant",
+                                     "RF24 send failed",
+                                     "Check module wiring",
+                                     "Hold: exit");
+                buzzer.playOnceTone(NOTE_C5, 100);
+            }
+            return;
+        }
         default:
             buzzer.playOnceTone(NOTE_C5, 100);
             return;
