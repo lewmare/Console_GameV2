@@ -50,6 +50,7 @@ namespace BluetoothMenu
     inline void exit()
     {
         active = false;
+        BluetoothWaterPlant::reset();
         BluetoothScanner::reset();
         BluetoothJammer::reset();
         state = BluetoothMenuState::Idle;
@@ -90,21 +91,20 @@ namespace BluetoothMenu
             return;
         case 2:
         {
+            if (BluetoothWaterPlant::isWaitingForActiveStatus())
+                return;
+
             if (BluetoothWaterPlant::sendSignal() ==
                 BluetoothWaterPlant::PAYLOAD_LENGTH)
             {
-                oled.DrawMessagePage("Water Plant",
-                                     "Encrypted signal sent",
-                                     "XOR key: 0x5A",
-                                     "Hold: exit");
+                BluetoothWaterPlant::drawMessage(
+                    BluetoothWaterPlant::DisplayMessage::SignalSent);
                 buzzer.playOnceTone(NOTE_G7, 70);
             }
             else
             {
-                oled.DrawMessagePage("Water Plant",
-                                     "RF24 send failed",
-                                     "Check module wiring",
-                                     "Hold: exit");
+                BluetoothWaterPlant::drawMessage(
+                    BluetoothWaterPlant::DisplayMessage::SendFailed);
                 buzzer.playOnceTone(NOTE_C5, 100);
             }
             return;
@@ -142,6 +142,21 @@ namespace BluetoothMenu
 
     inline void update(uint8_t encoderOrigin)
     {
+        switch (BluetoothWaterPlant::pollActiveStatus())
+        {
+        case BluetoothWaterPlant::StatusPollResult::Active:
+            BluetoothWaterPlant::drawMessage(
+                BluetoothWaterPlant::DisplayMessage::Active);
+            buzzer.playOnceTone(NOTE_G7, 70);
+            return;
+        case BluetoothWaterPlant::StatusPollResult::Timeout:
+            BluetoothWaterPlant::drawMessage(
+                BluetoothWaterPlant::DisplayMessage::Timeout);
+            buzzer.playOnceTone(NOTE_C5, 100);
+            return;
+        default:
+            break;
+        }
 
         if (active)
         {

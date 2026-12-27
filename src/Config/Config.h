@@ -26,7 +26,9 @@
 
 //BATTERY
 
-#define BATTERY 35
+#define BATTERY 34
+#define R1 94000
+#define R2 93000
 
 //GENERAL VAR
 

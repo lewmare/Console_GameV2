@@ -137,6 +137,27 @@ public:
         });
     }
 
+    void DrawCompactMessagePage(const char *title, const char *line1,
+                                const char *line2 = nullptr,
+                                const char *line3 = nullptr)
+    {
+        invalidateAnimCache();
+        renderFrame([this, title, line1, line2, line3]()
+        {
+            drawlineTitle(title);
+            _u8g2.setFont(u8g2_font_6x10_tf);
+            if (_u8g2.getStrWidth(line1) > 126)
+                _u8g2.setFont(u8g2_font_4x6_tr);
+            _u8g2.drawStr(FindCenter(_u8g2.getStrWidth(line1)), 38, line1);
+
+            _u8g2.setFont(u8g2_font_4x6_tr);
+            if (line2 != nullptr)
+                _u8g2.drawStr(1, 55, line2);
+            if (line3 != nullptr)
+                _u8g2.drawStr(1, 62, line3);
+        });
+    }
+
     void DrawMassagePageWithAnim(const char *line1, const char *hint, BitmapAnim &anime)
     {
         const bool frameChanged = anime.update();
