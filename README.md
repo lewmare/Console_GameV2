@@ -109,6 +109,9 @@ The firmware uses ESP32 Preferences/NVS to store:
 - The five highest JetVector scores.
 - The five highest Snake scores.
 
+Using **Reset defaults** in Settings also clears saved IR signals and restores
+the default IR profile names.
+
 NVS data is retained when the device is powered off. Erasing the flash or NVS
 will delete this data.
 

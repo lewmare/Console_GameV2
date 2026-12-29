@@ -501,9 +501,9 @@ class OLEDManager
                 // Icon 1
                 _u8g2.drawXBMP(6, 24, 16, 16, icons[selectedIndex]);
                 // Icon 2
-                _u8g2.drawXBMP(6, 3, 16, 16, icons[previousIndex]);
+                _u8g2.drawXBMP(6, 3, 16, 16, icons[nextIndex]);
                 // Icon 3
-                _u8g2.drawXBMP(6, 46, 16, 16, icons[nextIndex]);
+                _u8g2.drawXBMP(6, 46, 16, 16, icons[previousIndex]);
                 drawScrollBar(selectedIndex, itemCount);
             });
     }

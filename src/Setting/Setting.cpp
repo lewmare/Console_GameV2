@@ -3,6 +3,7 @@
 #include <Preferences.h>
 
 #include "Game/JetVector.h"
+#include "IR/IR_Clone.h"
 
 namespace Setting
 {
@@ -168,27 +169,36 @@ namespace Setting
             displayInverted = DefaultDisplayInverted;
             applySettings();
 
+            bool settingsSaved = false;
             Preferences preferences;
             if (!preferences.begin("settings", false))
             {
                 Serial.println("[Setting] Could not open NVS; defaults are not saved");
-                return false;
+            }
+            else
+            {
+                settingsSaved = true;
+                settingsSaved &= preferences.putUChar("volume", volumePercent) == sizeof(uint8_t);
+                settingsSaved &=
+                    preferences.putUChar("brightness", brightnessPercent) == sizeof(uint8_t);
+                settingsSaved &=
+                    preferences.putUChar("difficulty", difficultyLevel) == sizeof(uint8_t);
+                settingsSaved &=
+                    preferences.putUChar("distanceAlert", distanceAlertCm) == sizeof(uint8_t);
+                settingsSaved &=
+                    preferences.putChar("distanceOffset", distanceOffsetCm) == sizeof(int8_t);
+                settingsSaved &=
+                    preferences.putUChar("screenTimeout", timeoutOption) == sizeof(uint8_t);
+                settingsSaved &= preferences.putUChar("displayTheme", displayInverted ? 1 : 0) ==
+                                 sizeof(uint8_t);
+                preferences.end();
+
+                if (!settingsSaved)
+                    Serial.println("[Setting] Failed to save all default settings");
             }
 
-            bool saved = true;
-            saved &= preferences.putUChar("volume", volumePercent) == sizeof(uint8_t);
-            saved &= preferences.putUChar("brightness", brightnessPercent) == sizeof(uint8_t);
-            saved &= preferences.putUChar("difficulty", difficultyLevel) == sizeof(uint8_t);
-            saved &= preferences.putUChar("distanceAlert", distanceAlertCm) == sizeof(uint8_t);
-            saved &= preferences.putChar("distanceOffset", distanceOffsetCm) == sizeof(int8_t);
-            saved &= preferences.putUChar("screenTimeout", timeoutOption) == sizeof(uint8_t);
-            saved &=
-                preferences.putUChar("displayTheme", displayInverted ? 1 : 0) == sizeof(uint8_t);
-            preferences.end();
-
-            if (!saved)
-                Serial.println("[Setting] Failed to save all default settings");
-            return saved;
+            const bool irProfilesCleared = IRClone::manager.clearProfiles();
+            return settingsSaved && irProfilesCleared;
         }
 
         bool adjustSetting(int encoderDelta)

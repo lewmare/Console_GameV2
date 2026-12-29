@@ -341,6 +341,23 @@ class IRManager
         return false;
     }
 
+    bool clearProfiles()
+    {
+        IRProfileStore clearedProfiles;
+        for (int i = 0; i < IR_MAX_SIGNALS; ++i)
+            snprintf(clearedProfiles.names[i], sizeof(clearedProfiles.names[i]), "Remote %d",
+                     i + 1);
+
+        if (!_persistProfileStore(clearedProfiles))
+            return false;
+
+        memcpy(_signals, clearedProfiles.signals, sizeof(_signals));
+        memcpy(_profileNames, clearedProfiles.names, sizeof(_profileNames));
+        _count = 0;
+        _selectedIdx = 0;
+        return true;
+    }
+
   private:
     std::unique_ptr<IRrecv> _irrecv;
     std::unique_ptr<IRsend> _irsend;
@@ -428,7 +445,7 @@ class IRManager
         }
     }
 
-    bool _persistProfiles()
+    bool _persistProfileStore(const IRProfileStore &stored)
     {
         Preferences preferences;
         if (!preferences.begin("irprofiles", false))
@@ -437,9 +454,6 @@ class IRManager
             return false;
         }
 
-        IRProfileStore stored;
-        memcpy(stored.signals, _signals, sizeof(_signals));
-        memcpy(stored.names, _profileNames, sizeof(_profileNames));
         const size_t written = preferences.putBytes("profiles", &stored, sizeof(stored));
         preferences.end();
         if (written != sizeof(stored))
@@ -448,6 +462,14 @@ class IRManager
             return false;
         }
         return true;
+    }
+
+    bool _persistProfiles()
+    {
+        IRProfileStore stored;
+        memcpy(stored.signals, _signals, sizeof(_signals));
+        memcpy(stored.names, _profileNames, sizeof(_profileNames));
+        return _persistProfileStore(stored);
     }
 
     void _store(int idx, const decode_results &r)
