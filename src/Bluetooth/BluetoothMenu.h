@@ -7,14 +7,10 @@
 
 namespace BluetoothMenu
 {
-    constexpr const char *listMenu[] = {
-        "Bluetooth Scan",
-        "Bluetooth Jammer",
-        "Water Plant",
-        "Unnamed 3"};
+    constexpr const char *listMenu[] = {"Bluetooth Scan", "Bluetooth Jammer", "Water Plant",
+                                        "Unnamed 3"};
 
-    constexpr uint8_t numOfMenu =
-        sizeof(listMenu) / sizeof(listMenu[0]);
+    constexpr uint8_t numOfMenu = sizeof(listMenu) / sizeof(listMenu[0]);
 
     enum class BluetoothMenuState
     {
@@ -40,11 +36,8 @@ namespace BluetoothMenu
         selectedIndex = 0;
         previousIndex = 0;
         getEncoderDirection();
-        oled.DrawMenu(listMenu[selectedIndex],
-                          listMenu[numOfMenu - 1],
-                          listMenu[1],
-                          selectedIndex,
-                          numOfMenu);
+        oled.DrawMenu(listMenu[selectedIndex], listMenu[numOfMenu - 1], listMenu[1], selectedIndex,
+                      numOfMenu);
     }
 
     inline void exit()
@@ -94,17 +87,14 @@ namespace BluetoothMenu
             if (BluetoothWaterPlant::isWaitingForActiveStatus())
                 return;
 
-            if (BluetoothWaterPlant::sendSignal() ==
-                BluetoothWaterPlant::PAYLOAD_LENGTH)
+            if (BluetoothWaterPlant::sendSignal() == BluetoothWaterPlant::PAYLOAD_LENGTH)
             {
-                BluetoothWaterPlant::drawMessage(
-                    BluetoothWaterPlant::DisplayMessage::SignalSent);
+                BluetoothWaterPlant::drawMessage(BluetoothWaterPlant::DisplayMessage::SignalSent);
                 buzzer.playOnceTone(NOTE_G7, 70);
             }
             else
             {
-                BluetoothWaterPlant::drawMessage(
-                    BluetoothWaterPlant::DisplayMessage::SendFailed);
+                BluetoothWaterPlant::drawMessage(BluetoothWaterPlant::DisplayMessage::SendFailed);
                 buzzer.playOnceTone(NOTE_C5, 100);
             }
             return;
@@ -119,24 +109,17 @@ namespace BluetoothMenu
     inline void updateMenu(uint8_t encoderOrigin)
     {
         getEncoderDirection();
-        selectedIndex =
-            getNavPos_BasedOnEncoder(getEncoderPos(), encoderOrigin,
-                                     numOfMenu);
+        selectedIndex = getNavPos_BasedOnEncoder(getEncoderPos(), encoderOrigin, numOfMenu);
 
         if (previousIndex == selectedIndex)
             return;
 
         previousIndex = selectedIndex;
-        const uint8_t previousMenu =
-            (selectedIndex + numOfMenu - 1) % numOfMenu;
-        const uint8_t nextMenu =
-            (selectedIndex + 1) % numOfMenu;
+        const uint8_t previousMenu = (selectedIndex + numOfMenu - 1) % numOfMenu;
+        const uint8_t nextMenu = (selectedIndex + 1) % numOfMenu;
 
-        oled.DrawMenu(listMenu[selectedIndex],
-                          listMenu[previousMenu],
-                          listMenu[nextMenu],
-                          selectedIndex,
-                          numOfMenu);
+        oled.DrawMenu(listMenu[selectedIndex], listMenu[previousMenu], listMenu[nextMenu],
+                      selectedIndex, numOfMenu);
         buzzer.playOnceTone(NOTE_A6, 15);
     }
 
@@ -145,13 +128,11 @@ namespace BluetoothMenu
         switch (BluetoothWaterPlant::pollActiveStatus())
         {
         case BluetoothWaterPlant::StatusPollResult::Active:
-            BluetoothWaterPlant::drawMessage(
-                BluetoothWaterPlant::DisplayMessage::Active);
+            BluetoothWaterPlant::drawMessage(BluetoothWaterPlant::DisplayMessage::Active);
             buzzer.playOnceTone(NOTE_G7, 70);
             return;
         case BluetoothWaterPlant::StatusPollResult::Timeout:
-            BluetoothWaterPlant::drawMessage(
-                BluetoothWaterPlant::DisplayMessage::Timeout);
+            BluetoothWaterPlant::drawMessage(BluetoothWaterPlant::DisplayMessage::Timeout);
             buzzer.playOnceTone(NOTE_C5, 100);
             return;
         default:
@@ -180,6 +161,6 @@ namespace BluetoothMenu
             }
         }
     }
-}
+} // namespace BluetoothMenu
 
 #endif

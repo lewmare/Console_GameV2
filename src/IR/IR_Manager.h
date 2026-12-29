@@ -10,6 +10,7 @@
 #include <IRrecv.h>
 #include <IRsend.h>
 #include <IRutils.h>
+#include <Preferences.h>
 #include <memory>
 
 // ===== Storage limits =====
@@ -17,6 +18,8 @@
 #define IR_MAX_RAW_LEN 200
 #define IR_TEST_SLOT IR_MAX_SIGNALS
 #define IR_SEND_SLOT_COUNT (IR_MAX_SIGNALS + 1)
+#define IR_PROFILE_NAME_LENGTH 16
+#define IR_PROFILE_STORE_MAGIC 0x49525031UL
 
 // ============================================================
 // STRUCTS & ENUMS
@@ -33,12 +36,20 @@ struct IRSignalData
     bool valid = false;
 };
 
+struct IRProfileStore
+{
+    uint32_t magic = IR_PROFILE_STORE_MAGIC;
+    IRSignalData signals[IR_MAX_SIGNALS] = {};
+    char names[IR_MAX_SIGNALS][IR_PROFILE_NAME_LENGTH] = {};
+};
+
 enum IRCaptureResult
 {
     IR_RESULT_NONE,      // Tidak ada sinyal baru
     IR_RESULT_OK,        // Sinyal berhasil direkam
     IR_RESULT_DUPLICATE, // Duplikat, diabaikan
     IR_RESULT_REPEAT,    // Repeat flag, diabaikan
+    IR_RESULT_SAVE_FAILED,
 };
 
 enum IRSendResult
@@ -55,7 +66,7 @@ enum IRSendResult
 
 class IRManager
 {
-public:
+  public:
     // ── begin() ───────────────────────────────────────────────
     // Panggil di setup(). Pin dari Config.h diteruskan ke sini.
     void begin(uint8_t rxPin, uint8_t txPin, uint16_t bufSize = 1024)
@@ -69,6 +80,7 @@ public:
 #endif
         _irrecv->enableIRIn();
         _irsend->begin();
+        _loadProfiles();
         Serial.printf("[IR] Ready | RX:%d TX:%d\n", rxPin, txPin);
     }
 
@@ -104,9 +116,8 @@ public:
             // Update count jika slot baru
             if (slot >= _count)
                 _count = slot + 1;
-            res = IR_RESULT_OK;
-            Serial.printf("[IR] Captured slot#%d — %s\n",
-                          slot + 1, describeSelected().c_str());
+            res = _persistProfiles() ? IR_RESULT_OK : IR_RESULT_SAVE_FAILED;
+            Serial.printf("[IR] Captured slot#%d — %s\n", slot + 1, describeSelected().c_str());
         }
 
         _irrecv->resume();
@@ -148,8 +159,7 @@ public:
         {
             _irrecv->enableIRIn();
             _sendActive = false;
-            Serial.printf("[IR] Sent slot#%d — %s\n",
-                          _selectedIdx + 1, describeSelected().c_str());
+            Serial.printf("[IR] Sent slot#%d — %s\n", _selectedIdx + 1, describeSelected().c_str());
             return IR_SEND_OK;
         }
 
@@ -184,7 +194,10 @@ public:
         return IR_SEND_PENDING;
     }
 
-    bool isSending() const { return _sendActive; }
+    bool isSending() const
+    {
+        return _sendActive;
+    }
 
     void cancelSend()
     {
@@ -201,16 +214,14 @@ public:
     void nextSlot()
     {
         _selectedIdx = (_selectedIdx + 1) % IR_MAX_SIGNALS;
-        Serial.printf("[IR] Slot → #%d (%s)\n",
-                      _selectedIdx + 1,
+        Serial.printf("[IR] Slot → #%d (%s)\n", _selectedIdx + 1,
                       _signals[_selectedIdx].valid ? "isi" : "kosong");
     }
 
     void prevSlot()
     {
         _selectedIdx = (_selectedIdx - 1 + IR_MAX_SIGNALS) % IR_MAX_SIGNALS;
-        Serial.printf("[IR] Slot → #%d (%s)\n",
-                      _selectedIdx + 1,
+        Serial.printf("[IR] Slot → #%d (%s)\n", _selectedIdx + 1,
                       _signals[_selectedIdx].valid ? "isi" : "kosong");
     }
 
@@ -265,15 +276,23 @@ public:
             return String(b);
         }
         char b[28];
-        snprintf(b, sizeof(b), "%s %dbit",
-                 typeToString(s.protocol, false).c_str(), s.bits);
+        snprintf(b, sizeof(b), "%s %dbit", typeToString(s.protocol, false).c_str(), s.bits);
         return String(b);
     }
 
     // ── Getters ───────────────────────────────────────────────
-    bool hasSignal() const { return _count > 0; }
-    int getCount() const { return _count; }
-    int getSelectedIdx() const { return _selectedIdx; }
+    bool hasSignal() const
+    {
+        return _count > 0;
+    }
+    int getCount() const
+    {
+        return _count;
+    }
+    int getSelectedIdx() const
+    {
+        return _selectedIdx;
+    }
 
     // "SAMSUNG 32bit" atau "RAW 67pulses"
     String describeSelected() const
@@ -290,8 +309,7 @@ public:
             return String(b);
         }
         char b[28];
-        snprintf(b, sizeof(b), "%s %dbit",
-                 typeToString(s.protocol, false).c_str(), s.bits);
+        snprintf(b, sizeof(b), "%s %dbit", typeToString(s.protocol, false).c_str(), s.bits);
         return String(b);
     }
 
@@ -300,17 +318,36 @@ public:
     {
         if (_selectedIdx == IR_TEST_SLOT)
             return "TX Test";
-        char b[8];
-        snprintf(b, sizeof(b), "%d/%d", _selectedIdx + 1, IR_MAX_SIGNALS);
-        return String(b);
+        return String(_profileNames[_selectedIdx]);
     }
 
-private:
+    const char *profileName(int idx) const
+    {
+        return idx >= 0 && idx < IR_MAX_SIGNALS ? _profileNames[idx] : "";
+    }
+
+    bool setProfileName(int idx, const char *name)
+    {
+        if (idx < 0 || idx >= IR_MAX_SIGNALS || name == nullptr)
+            return false;
+
+        char previousName[IR_PROFILE_NAME_LENGTH];
+        strlcpy(previousName, _profileNames[idx], sizeof(previousName));
+        strlcpy(_profileNames[idx], name, sizeof(_profileNames[idx]));
+        if (_persistProfiles())
+            return true;
+
+        strlcpy(_profileNames[idx], previousName, sizeof(_profileNames[idx]));
+        return false;
+    }
+
+  private:
     std::unique_ptr<IRrecv> _irrecv;
     std::unique_ptr<IRsend> _irsend;
     decode_results _results;
 
     IRSignalData _signals[IR_MAX_SIGNALS] = {};
+    char _profileNames[IR_MAX_SIGNALS][IR_PROFILE_NAME_LENGTH] = {};
     int _count = 0;
     int _selectedIdx = 0;
     unsigned long _lastRecvMs = 0;
@@ -322,6 +359,96 @@ private:
 
     static const uint16_t DUPLICATE_WINDOW_MS = 300;
     static const uint16_t MIN_UNKNOWN_RAW_LEN = 20;
+
+    void _setDefaultProfileNames()
+    {
+        for (int i = 0; i < IR_MAX_SIGNALS; ++i)
+            snprintf(_profileNames[i], sizeof(_profileNames[i]), "Remote %d", i + 1);
+    }
+
+    void _loadProfiles()
+    {
+        _setDefaultProfileNames();
+
+        Preferences preferences;
+        if (!preferences.begin("irprofiles", true))
+        {
+            Serial.println("[IR] Could not open profile storage");
+            return;
+        }
+
+        const size_t storedSize = preferences.getBytesLength("profiles");
+        if (storedSize == 0)
+        {
+            preferences.end();
+            return;
+        }
+
+        IRProfileStore stored;
+        const size_t readSize = storedSize == sizeof(stored)
+                                    ? preferences.getBytes("profiles", &stored, sizeof(stored))
+                                    : 0;
+        preferences.end();
+        if (readSize != sizeof(stored) || stored.magic != IR_PROFILE_STORE_MAGIC)
+        {
+            Serial.println("[IR] Invalid saved profiles; using empty profiles");
+            return;
+        }
+
+        memcpy(_signals, stored.signals, sizeof(_signals));
+        memcpy(_profileNames, stored.names, sizeof(_profileNames));
+        _count = 0;
+        for (int i = 0; i < IR_MAX_SIGNALS; ++i)
+        {
+            _profileNames[i][IR_PROFILE_NAME_LENGTH - 1] = '\0';
+            bool invalidSignal = _signals[i].rawLen > IR_MAX_RAW_LEN;
+            if (_signals[i].valid)
+            {
+                invalidSignal |= _signals[i].isRaw
+                                     ? _signals[i].rawLen == 0
+                                     : _signals[i].protocol == UNKNOWN || _signals[i].bits == 0;
+            }
+            if (invalidSignal)
+            {
+                _signals[i] = {};
+                Serial.printf("[IR] Invalid signal data in profile %d\n", i + 1);
+            }
+            for (size_t j = 0; _profileNames[i][j] != '\0'; ++j)
+            {
+                if (_profileNames[i][j] < 32 || _profileNames[i][j] > 126)
+                {
+                    snprintf(_profileNames[i], sizeof(_profileNames[i]), "Remote %d", i + 1);
+                    break;
+                }
+            }
+            if (_signals[i].valid)
+                _count = i + 1;
+            if (_profileNames[i][0] == '\0')
+                snprintf(_profileNames[i], sizeof(_profileNames[i]), "Remote %d", i + 1);
+        }
+    }
+
+    bool _persistProfiles()
+    {
+        Preferences preferences;
+        if (!preferences.begin("irprofiles", false))
+        {
+            Serial.println("[IR] Could not open profile storage");
+            return false;
+        }
+
+        IRProfileStore stored;
+        memcpy(stored.signals, _signals, sizeof(_signals));
+        memcpy(stored.names, _profileNames, sizeof(_profileNames));
+        const size_t written = preferences.putBytes("profiles", &stored, sizeof(stored));
+        preferences.end();
+        if (written != sizeof(stored))
+        {
+            Serial.println("[IR] Failed to save profiles");
+            return false;
+        }
+        return true;
+    }
 
     void _store(int idx, const decode_results &r)
     {

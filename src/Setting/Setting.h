@@ -5,10 +5,9 @@
 
 namespace Setting
 {
-    constexpr const char *listSetting[] = {
-        "Volume",
-        "Brightness",
-        "Difficulty"};
+    constexpr const char *listSetting[] = {"Volume",         "Brightness",      "Difficulty",
+                                           "Distance alert", "Distance offset", "Screen timeout",
+                                           "Display theme",  "Reset defaults"};
 
     const uint8_t numOfListSetting = sizeof(listSetting) / sizeof(listSetting[0]);
 
@@ -16,7 +15,12 @@ namespace Setting
     {
         Volume,
         Brightness,
-        Difficulty
+        Difficulty,
+        DistanceAlert,
+        DistanceOffset,
+        ScreenTimeout,
+        DisplayTheme,
+        ResetDefaults
     };
 
     extern uint8_t Setting_PrevIndeksmenu;
@@ -27,6 +31,9 @@ namespace Setting
     void handleShortPress(int &encoderOrigin);
     void LaunchSetting(int encoderOrigin);
     void exit();
-}
+    uint8_t distanceAlertThresholdCm();
+    int8_t distanceCalibrationOffsetCm();
+    uint32_t displayTimeoutMs();
+} // namespace Setting
 
 #endif

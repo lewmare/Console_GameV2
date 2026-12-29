@@ -88,9 +88,12 @@ enum AnimState
 // ================================================================
 class BitmapAnim
 {
-public:
+  public:
     // ── Konstruktor default ──────────────────────────────────────
-    BitmapAnim() { _reset(); }
+    BitmapAnim()
+    {
+        _reset();
+    }
 
     // ── init() — wajib dipanggil sebelum digunakan ───────────────
     // @param sheet    : pointer ke array PROGMEM / RAM berisi sprite sheet
@@ -103,13 +106,8 @@ public:
     // @param dir      : arah susunan frame (default ANIM_DIR_H)
     // @param progmem  : true jika data ada di PROGMEM (default true)
     // @param bitOrder : ANIM_LSB (XBM default) atau ANIM_MSB (format Arduino)
-    void init(const uint8_t *sheet,
-              int fw, int fh, int numFrames,
-              int fps,
-              int x, int y,
-              AnimType type = ANIM_LOOP,
-              AnimDir dir = ANIM_DIR_H,
-              bool progmem = true,
+    void init(const uint8_t *sheet, int fw, int fh, int numFrames, int fps, int x, int y,
+              AnimType type = ANIM_LOOP, AnimDir dir = ANIM_DIR_H, bool progmem = true,
               AnimBitOrder bitOrder = ANIM_LSB)
     {
         _sheet = sheet;
@@ -138,13 +136,19 @@ public:
     }
 
     // ── Kontrol ─────────────────────────────────────────────────
-    void pause() { _state = ANIM_STATE_PAUSED; }
+    void pause()
+    {
+        _state = ANIM_STATE_PAUSED;
+    }
     void resume()
     {
         _state = ANIM_STATE_PLAYING;
         _lastTick = millis();
     }
-    void stop() { _state = ANIM_STATE_FINISHED; }
+    void stop()
+    {
+        _state = ANIM_STATE_FINISHED;
+    }
     void restart()
     {
         _curFrame = 0;
@@ -153,7 +157,10 @@ public:
         _state = ANIM_STATE_PLAYING;
         _lastTick = millis();
     }
-    void gotoFrame(int f) { _curFrame = constrain(f, 0, _numFrames - 1); }
+    void gotoFrame(int f)
+    {
+        _curFrame = constrain(f, 0, _numFrames - 1);
+    }
     void setPosition(int x, int y)
     {
         _x = x;
@@ -166,11 +173,26 @@ public:
     }
 
     // ── Query ────────────────────────────────────────────────────
-    bool isFinished() const { return _state == ANIM_STATE_FINISHED; }
-    bool isPlaying() const { return _state == ANIM_STATE_PLAYING; }
-    int currentFrame() const { return _curFrame; }
-    int totalFrames() const { return _numFrames; }
-    AnimState state() const { return _state; }
+    bool isFinished() const
+    {
+        return _state == ANIM_STATE_FINISHED;
+    }
+    bool isPlaying() const
+    {
+        return _state == ANIM_STATE_PLAYING;
+    }
+    int currentFrame() const
+    {
+        return _curFrame;
+    }
+    int totalFrames() const
+    {
+        return _numFrames;
+    }
+    AnimState state() const
+    {
+        return _state;
+    }
 
     // ── update() — panggil sekali per loop() ────────────────────
     bool update()
@@ -234,7 +256,7 @@ public:
     }
 
     // ── private ─────────────────────────────────────────────────────
-private:
+  private:
     const uint8_t *_sheet = nullptr;
     int _fw = 0; // lebar 1 frame
     int _fh = 0; // tinggi 1 frame
@@ -409,7 +431,7 @@ private:
 
 class AnimPlayer
 {
-public:
+  public:
     AnimPlayer() : _count(0), _current(0), _active(false) {}
 
     // Tambahkan animasi ke sequence (pointer ke BitmapAnim yang sudah di-init)
@@ -458,15 +480,21 @@ public:
         _anims[_current]->draw(u8g);
     }
 
-    bool isFinished() const { return !_active; }
+    bool isFinished() const
+    {
+        return !_active;
+    }
     void reset()
     {
         _current = 0;
         _active = false;
     }
-    int currentIndex() const { return _current; }
+    int currentIndex() const
+    {
+        return _current;
+    }
 
-private:
+  private:
     BitmapAnim *_anims[ANIM_PLAYER_MAX];
     int _count = 0;
     int _current = 0;
@@ -479,13 +507,15 @@ private:
 // ================================================================
 class SpriteSheet
 {
-public:
+  public:
     // @param sheet      : pointer data PROGMEM
     // @param sheetWidth : lebar total sheet dalam piksel
     // @param fw, fh     : lebar & tinggi satu frame
     // @param cols       : jumlah kolom frame dalam sheet
     SpriteSheet(const uint8_t *sheet, int sheetWidth, int fw, int fh, int cols, bool progmem = true)
-        : _sheet(sheet), _sheetW(sheetWidth), _fw(fw), _fh(fh), _cols(cols), _progmem(progmem) {}
+        : _sheet(sheet), _sheetW(sheetWidth), _fw(fw), _fh(fh), _cols(cols), _progmem(progmem)
+    {
+    }
 
     // Gambar frame ke-f ke posisi (x, y)
     void drawFrame(U8G2 &u8g, int f, int x, int y) const
@@ -510,7 +540,7 @@ public:
         }
     }
 
-private:
+  private:
     const uint8_t *_sheet;
     int _sheetW, _fw, _fh, _cols;
     bool _progmem;

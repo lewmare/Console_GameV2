@@ -6,268 +6,464 @@
 
 namespace Setting
 {
-namespace
-{
-constexpr uint8_t DefaultVolume = 100;
-constexpr uint8_t DefaultBrightness = 100;
-constexpr uint8_t DefaultDifficulty = 1;
-constexpr uint8_t SettingStepPercent = 5;
-
-uint8_t volumePercent = DefaultVolume;
-uint8_t brightnessPercent = DefaultBrightness;
-uint8_t difficultyLevel = DefaultDifficulty;
-bool isEditing = false;
-bool editorNeedsRedraw = false;
-bool settingValueChanged = false;
-int editEncoderPosition = 0;
-
-uint8_t loadPercent(Preferences &preferences, const char *key,
-                    uint8_t defaultValue)
-{
-    const uint8_t storedValue = preferences.getUChar(key, defaultValue);
-    if (storedValue > 100 || storedValue % SettingStepPercent != 0)
+    namespace
     {
-        Serial.printf("[Setting] Invalid %s value; using default\n", key);
-        return defaultValue;
-    }
-    return storedValue;
-}
+        constexpr uint8_t DefaultVolume = 100;
+        constexpr uint8_t DefaultBrightness = 100;
+        constexpr uint8_t DefaultDifficulty = 1;
+        constexpr uint8_t DefaultDistanceAlertCm = 10;
+        constexpr int8_t DefaultDistanceOffsetCm = 0;
+        constexpr uint8_t DefaultTimeoutOption = 2;
+        constexpr bool DefaultDisplayInverted = false;
+        constexpr uint8_t SettingStepPercent = 5;
+        constexpr uint8_t DistanceAlertStepCm = 5;
+        constexpr uint8_t MinDistanceAlertCm = 5;
+        constexpr uint8_t MaxDistanceAlertCm = 200;
+        constexpr int8_t MaxDistanceOffsetCm = 10;
+        constexpr uint32_t TimeoutOptionsMs[] = {0, 30000, 60000, 120000};
+        constexpr uint8_t TimeoutOptionCount =
+            sizeof(TimeoutOptionsMs) / sizeof(TimeoutOptionsMs[0]);
 
-void applySettings()
-{
-    buzzer.setVolume(volumePercent);
-    oled.setBrightness(brightnessPercent);
-    JetVectorGame::configuredDifficulty = difficultyLevel;
-}
+        uint8_t volumePercent = DefaultVolume;
+        uint8_t brightnessPercent = DefaultBrightness;
+        uint8_t difficultyLevel = DefaultDifficulty;
+        uint8_t distanceAlertCm = DefaultDistanceAlertCm;
+        int8_t distanceOffsetCm = DefaultDistanceOffsetCm;
+        uint8_t timeoutOption = DefaultTimeoutOption;
+        bool displayInverted = DefaultDisplayInverted;
+        bool isEditing = false;
+        bool editorNeedsRedraw = false;
+        bool settingValueChanged = false;
+        int editEncoderPosition = 0;
 
-void drawEditor()
-{
-    char value[12];
-    switch (Setting_activePage)
-    {
-    case Setting_Page::Volume:
-        snprintf(value, sizeof(value), "%u%%",
-                 static_cast<unsigned int>(volumePercent));
-        break;
-    case Setting_Page::Brightness:
-        snprintf(value, sizeof(value), "%u%%",
-                 static_cast<unsigned int>(brightnessPercent));
-        break;
-    case Setting_Page::Difficulty:
-        snprintf(value, sizeof(value), "Level %u",
-                 static_cast<unsigned int>(difficultyLevel));
-        break;
-    }
+        uint8_t loadPercent(Preferences &preferences, const char *key, uint8_t defaultValue)
+        {
+            const uint8_t storedValue = preferences.getUChar(key, defaultValue);
+            if (storedValue > 100 || storedValue % SettingStepPercent != 0)
+            {
+                Serial.printf("[Setting] Invalid %s value; using default\n", key);
+                return defaultValue;
+            }
+            return storedValue;
+        }
 
-    oled.DrawSettingEditor(listSetting[Setting_Indeksmenu], value);
-}
+        void applySettings()
+        {
+            buzzer.setVolume(volumePercent);
+            oled.setBrightness(brightnessPercent);
+            oled.setInverted(displayInverted);
+            JetVectorGame::configuredDifficulty = difficultyLevel;
+        }
 
-bool persistCurrentSetting()
-{
-    if (!settingValueChanged)
-        return true;
+        void drawEditor()
+        {
+            char value[12];
+            switch (Setting_activePage)
+            {
+            case Setting_Page::Volume:
+                snprintf(value, sizeof(value), "%u%%", static_cast<unsigned int>(volumePercent));
+                break;
+            case Setting_Page::Brightness:
+                snprintf(value, sizeof(value), "%u%%",
+                         static_cast<unsigned int>(brightnessPercent));
+                break;
+            case Setting_Page::Difficulty:
+                snprintf(value, sizeof(value), "Level %u",
+                         static_cast<unsigned int>(difficultyLevel));
+                break;
+            case Setting_Page::DistanceAlert:
+                snprintf(value, sizeof(value), "%u cm", static_cast<unsigned int>(distanceAlertCm));
+                break;
+            case Setting_Page::DistanceOffset:
+                snprintf(value, sizeof(value), "%+d cm", static_cast<int>(distanceOffsetCm));
+                break;
+            case Setting_Page::ScreenTimeout:
+                if (TimeoutOptionsMs[timeoutOption] == 0)
+                    strlcpy(value, "Off", sizeof(value));
+                else
+                    snprintf(value, sizeof(value), "%u sec",
+                             static_cast<unsigned int>(TimeoutOptionsMs[timeoutOption] / 1000));
+                break;
+            case Setting_Page::DisplayTheme:
+                strlcpy(value, displayInverted ? "Inverted" : "Normal", sizeof(value));
+                break;
+            case Setting_Page::ResetDefaults:
+                strlcpy(value, "Confirm?", sizeof(value));
+                break;
+            }
 
-    Preferences preferences;
-    if (!preferences.begin("settings", false))
-    {
-        Serial.println("[Setting] Could not open NVS; setting is not saved");
-        return false;
-    }
+            const char *hint = Setting_activePage == Setting_Page::ResetDefaults
+                                   ? "Press again: reset"
+                                   : "Rotary: adjust  Press: save";
+            oled.DrawSettingEditor(listSetting[Setting_Indeksmenu], value, hint);
+        }
 
-    size_t written = 0;
-    const char *key = "";
-    switch (Setting_activePage)
-    {
-    case Setting_Page::Volume:
-        key = "volume";
-        written = preferences.putUChar(key, volumePercent);
-        break;
-    case Setting_Page::Brightness:
-        key = "brightness";
-        written = preferences.putUChar(key, brightnessPercent);
-        break;
-    case Setting_Page::Difficulty:
-        key = "difficulty";
-        written = preferences.putUChar(key, difficultyLevel);
-        break;
-    }
+        bool persistCurrentSetting()
+        {
+            if (!settingValueChanged)
+                return true;
+            if (Setting_activePage == Setting_Page::ResetDefaults)
+                return true;
 
-    preferences.end();
-    if (written != sizeof(uint8_t))
-    {
-        Serial.printf("[Setting] Failed to save %s\n", key);
-        return false;
-    }
+            Preferences preferences;
+            if (!preferences.begin("settings", false))
+            {
+                Serial.println("[Setting] Could not open NVS; setting is not saved");
+                return false;
+            }
 
-    settingValueChanged = false;
-    return true;
-}
+            size_t written = 0;
+            const char *key = "";
+            switch (Setting_activePage)
+            {
+            case Setting_Page::Volume:
+                key = "volume";
+                written = preferences.putUChar(key, volumePercent);
+                break;
+            case Setting_Page::Brightness:
+                key = "brightness";
+                written = preferences.putUChar(key, brightnessPercent);
+                break;
+            case Setting_Page::Difficulty:
+                key = "difficulty";
+                written = preferences.putUChar(key, difficultyLevel);
+                break;
+            case Setting_Page::DistanceAlert:
+                key = "distanceAlert";
+                written = preferences.putUChar(key, distanceAlertCm);
+                break;
+            case Setting_Page::DistanceOffset:
+                key = "distanceOffset";
+                written = preferences.putChar(key, distanceOffsetCm);
+                break;
+            case Setting_Page::ScreenTimeout:
+                key = "screenTimeout";
+                written = preferences.putUChar(key, timeoutOption);
+                break;
+            case Setting_Page::DisplayTheme:
+                key = "displayTheme";
+                written = preferences.putUChar(key, displayInverted ? 1 : 0);
+                break;
+            }
 
-bool adjustSetting(int encoderDelta)
-{
-    int adjustedValue = 0;
-    switch (Setting_activePage)
-    {
-    case Setting_Page::Volume:
-        adjustedValue = volumePercent + encoderDelta * SettingStepPercent;
-        if (adjustedValue < 0)
-            adjustedValue = 0;
-        if (adjustedValue > 100)
-            adjustedValue = 100;
-        if (adjustedValue == volumePercent)
+            preferences.end();
+            if (written != sizeof(uint8_t))
+            {
+                Serial.printf("[Setting] Failed to save %s\n", key);
+                return false;
+            }
+
+            settingValueChanged = false;
+            return true;
+        }
+
+        bool resetSettingsToDefaults()
+        {
+            volumePercent = DefaultVolume;
+            brightnessPercent = DefaultBrightness;
+            difficultyLevel = DefaultDifficulty;
+            distanceAlertCm = DefaultDistanceAlertCm;
+            distanceOffsetCm = DefaultDistanceOffsetCm;
+            timeoutOption = DefaultTimeoutOption;
+            displayInverted = DefaultDisplayInverted;
+            applySettings();
+
+            Preferences preferences;
+            if (!preferences.begin("settings", false))
+            {
+                Serial.println("[Setting] Could not open NVS; defaults are not saved");
+                return false;
+            }
+
+            bool saved = true;
+            saved &= preferences.putUChar("volume", volumePercent) == sizeof(uint8_t);
+            saved &= preferences.putUChar("brightness", brightnessPercent) == sizeof(uint8_t);
+            saved &= preferences.putUChar("difficulty", difficultyLevel) == sizeof(uint8_t);
+            saved &= preferences.putUChar("distanceAlert", distanceAlertCm) == sizeof(uint8_t);
+            saved &= preferences.putChar("distanceOffset", distanceOffsetCm) == sizeof(int8_t);
+            saved &= preferences.putUChar("screenTimeout", timeoutOption) == sizeof(uint8_t);
+            saved &=
+                preferences.putUChar("displayTheme", displayInverted ? 1 : 0) == sizeof(uint8_t);
+            preferences.end();
+
+            if (!saved)
+                Serial.println("[Setting] Failed to save all default settings");
+            return saved;
+        }
+
+        bool adjustSetting(int encoderDelta)
+        {
+            int adjustedValue = 0;
+            switch (Setting_activePage)
+            {
+            case Setting_Page::Volume:
+                adjustedValue = volumePercent + encoderDelta * SettingStepPercent;
+                if (adjustedValue < 0)
+                    adjustedValue = 0;
+                if (adjustedValue > 100)
+                    adjustedValue = 100;
+                if (adjustedValue == volumePercent)
+                    return false;
+                volumePercent = static_cast<uint8_t>(adjustedValue);
+                buzzer.setVolume(volumePercent);
+                return true;
+
+            case Setting_Page::Brightness:
+                adjustedValue = brightnessPercent + encoderDelta * SettingStepPercent;
+                if (adjustedValue < 0)
+                    adjustedValue = 0;
+                if (adjustedValue > 100)
+                    adjustedValue = 100;
+                if (adjustedValue == brightnessPercent)
+                    return false;
+                brightnessPercent = static_cast<uint8_t>(adjustedValue);
+                oled.setBrightness(brightnessPercent);
+                return true;
+
+            case Setting_Page::Difficulty:
+                adjustedValue = difficultyLevel + encoderDelta;
+                if (adjustedValue < 1)
+                    adjustedValue = 1;
+                if (adjustedValue > JetVectorGame::MaxJetDifficulty)
+                    adjustedValue = JetVectorGame::MaxJetDifficulty;
+                if (adjustedValue == difficultyLevel)
+                    return false;
+                difficultyLevel = static_cast<uint8_t>(adjustedValue);
+                JetVectorGame::configuredDifficulty = difficultyLevel;
+                return true;
+
+            case Setting_Page::DistanceAlert:
+                adjustedValue = distanceAlertCm + encoderDelta * DistanceAlertStepCm;
+                if (adjustedValue < MinDistanceAlertCm)
+                    adjustedValue = MinDistanceAlertCm;
+                if (adjustedValue > MaxDistanceAlertCm)
+                    adjustedValue = MaxDistanceAlertCm;
+                if (adjustedValue == distanceAlertCm)
+                    return false;
+                distanceAlertCm = static_cast<uint8_t>(adjustedValue);
+                return true;
+
+            case Setting_Page::DistanceOffset:
+                adjustedValue = distanceOffsetCm + encoderDelta;
+                if (adjustedValue < -MaxDistanceOffsetCm)
+                    adjustedValue = -MaxDistanceOffsetCm;
+                if (adjustedValue > MaxDistanceOffsetCm)
+                    adjustedValue = MaxDistanceOffsetCm;
+                if (adjustedValue == distanceOffsetCm)
+                    return false;
+                distanceOffsetCm = static_cast<int8_t>(adjustedValue);
+                return true;
+
+            case Setting_Page::ScreenTimeout:
+                adjustedValue = timeoutOption + encoderDelta;
+                if (adjustedValue < 0)
+                    adjustedValue = 0;
+                if (adjustedValue >= TimeoutOptionCount)
+                    adjustedValue = TimeoutOptionCount - 1;
+                if (adjustedValue == timeoutOption)
+                    return false;
+                timeoutOption = static_cast<uint8_t>(adjustedValue);
+                return true;
+
+            case Setting_Page::DisplayTheme:
+                if ((encoderDelta & 1) == 0)
+                    return false;
+                displayInverted = !displayInverted;
+                oled.setInverted(displayInverted);
+                return true;
+
+            case Setting_Page::ResetDefaults:
+                return false;
+            }
+
             return false;
-        volumePercent = static_cast<uint8_t>(adjustedValue);
-        buzzer.setVolume(volumePercent);
-        return true;
+        }
+    } // namespace
 
-    case Setting_Page::Brightness:
-        adjustedValue = brightnessPercent + encoderDelta * SettingStepPercent;
-        if (adjustedValue < 0)
-            adjustedValue = 0;
-        if (adjustedValue > 100)
-            adjustedValue = 100;
-        if (adjustedValue == brightnessPercent)
-            return false;
-        brightnessPercent = static_cast<uint8_t>(adjustedValue);
-        oled.setBrightness(brightnessPercent);
-        return true;
+    uint8_t Setting_PrevIndeksmenu = 255;
+    uint8_t Setting_Indeksmenu = 255;
+    Setting_Page Setting_activePage = Setting_Page::Volume;
 
-    case Setting_Page::Difficulty:
-        adjustedValue = difficultyLevel + encoderDelta;
-        if (adjustedValue < 1)
-            adjustedValue = 1;
-        if (adjustedValue > JetVectorGame::MaxJetDifficulty)
-            adjustedValue = JetVectorGame::MaxJetDifficulty;
-        if (adjustedValue == difficultyLevel)
-            return false;
-        difficultyLevel = static_cast<uint8_t>(adjustedValue);
-        JetVectorGame::configuredDifficulty = difficultyLevel;
-        return true;
-    }
-
-    return false;
-}
-} // namespace
-
-uint8_t Setting_PrevIndeksmenu = 255;
-uint8_t Setting_Indeksmenu = 255;
-Setting_Page Setting_activePage = Setting_Page::Volume;
-
-void begin()
-{
-    volumePercent = DefaultVolume;
-    brightnessPercent = DefaultBrightness;
-    difficultyLevel = DefaultDifficulty;
-
-    Preferences preferences;
-    if (!preferences.begin("settings", false))
+    void begin()
     {
-        Serial.println("[Setting] Could not open NVS; using defaults");
+        volumePercent = DefaultVolume;
+        brightnessPercent = DefaultBrightness;
+        difficultyLevel = DefaultDifficulty;
+        distanceAlertCm = DefaultDistanceAlertCm;
+        distanceOffsetCm = DefaultDistanceOffsetCm;
+        timeoutOption = DefaultTimeoutOption;
+        displayInverted = DefaultDisplayInverted;
+
+        Preferences preferences;
+        if (!preferences.begin("settings", false))
+        {
+            Serial.println("[Setting] Could not open NVS; using defaults");
+            applySettings();
+            return;
+        }
+
+        volumePercent = loadPercent(preferences, "volume", DefaultVolume);
+        brightnessPercent = loadPercent(preferences, "brightness", DefaultBrightness);
+        const uint8_t storedDifficulty = preferences.getUChar("difficulty", DefaultDifficulty);
+        if (storedDifficulty < 1 || storedDifficulty > JetVectorGame::MaxJetDifficulty)
+        {
+            Serial.println("[Setting] Invalid difficulty; using default");
+        }
+        else
+        {
+            difficultyLevel = storedDifficulty;
+        }
+        const uint8_t storedDistanceAlert =
+            preferences.getUChar("distanceAlert", DefaultDistanceAlertCm);
+        if (storedDistanceAlert < MinDistanceAlertCm || storedDistanceAlert > MaxDistanceAlertCm ||
+            storedDistanceAlert % DistanceAlertStepCm != 0)
+        {
+            Serial.println("[Setting] Invalid distance alert; using default");
+        }
+        else
+        {
+            distanceAlertCm = storedDistanceAlert;
+        }
+
+        const int8_t storedDistanceOffset =
+            preferences.getChar("distanceOffset", DefaultDistanceOffsetCm);
+        if (storedDistanceOffset < -MaxDistanceOffsetCm ||
+            storedDistanceOffset > MaxDistanceOffsetCm)
+        {
+            Serial.println("[Setting] Invalid distance offset; using default");
+        }
+        else
+        {
+            distanceOffsetCm = storedDistanceOffset;
+        }
+
+        const uint8_t storedTimeoutOption =
+            preferences.getUChar("screenTimeout", DefaultTimeoutOption);
+        if (storedTimeoutOption >= TimeoutOptionCount)
+        {
+            Serial.println("[Setting] Invalid screen timeout; using default");
+        }
+        else
+        {
+            timeoutOption = storedTimeoutOption;
+        }
+        const uint8_t storedDisplayTheme =
+            preferences.getUChar("displayTheme", DefaultDisplayInverted ? 1 : 0);
+        if (storedDisplayTheme > 1)
+        {
+            Serial.println("[Setting] Invalid display theme; using default");
+        }
+        else
+        {
+            displayInverted = storedDisplayTheme != 0;
+        }
+        preferences.end();
+
         applySettings();
-        return;
     }
 
-    volumePercent = loadPercent(preferences, "volume", DefaultVolume);
-    brightnessPercent =
-        loadPercent(preferences, "brightness", DefaultBrightness);
-    const uint8_t storedDifficulty =
-        preferences.getUChar("difficulty", DefaultDifficulty);
-    if (storedDifficulty < 1 ||
-        storedDifficulty > JetVectorGame::MaxJetDifficulty)
+    void handleShortPress(int &encoderOrigin)
     {
-        Serial.println("[Setting] Invalid difficulty; using default");
+        InputManager::buttonEvents.shortPress = false;
+
+        if (isEditing)
+        {
+            if (Setting_activePage == Setting_Page::ResetDefaults)
+            {
+                const bool saved = resetSettingsToDefaults();
+                isEditing = false;
+                editorNeedsRedraw = false;
+                settingValueChanged = false;
+                Setting_PrevIndeksmenu = 255;
+                encoderOrigin = getEncoderPos();
+                buzzer.playOnceTone(saved ? NOTE_G7 : NOTE_C5, 100);
+                return;
+            }
+
+            const bool saved = persistCurrentSetting();
+            isEditing = false;
+            editorNeedsRedraw = false;
+            Setting_PrevIndeksmenu = 255;
+            encoderOrigin = getEncoderPos();
+            buzzer.playOnceTone(saved ? NOTE_G7 : NOTE_C5, 100);
+            return;
+        }
+
+        Setting_Indeksmenu =
+            getNavPos_BasedOnEncoder(getEncoderPos(), encoderOrigin, numOfListSetting);
+        Setting_activePage = static_cast<Setting_Page>(Setting_Indeksmenu);
+        isEditing = true;
+        editorNeedsRedraw = true;
+        settingValueChanged = false;
+        editEncoderPosition = getEncoderPos();
+        encoderOrigin = editEncoderPosition;
+        buzzer.playOnceTone(NOTE_G7, 70);
     }
-    else
+
+    void LaunchSetting(int encoderOrigin)
     {
-        difficultyLevel = storedDifficulty;
+        if (isEditing)
+        {
+            const int currentPosition = getEncoderPos();
+            const int encoderDelta = currentPosition - editEncoderPosition;
+            if (encoderDelta != 0)
+            {
+                editEncoderPosition = currentPosition;
+                if (adjustSetting(encoderDelta))
+                {
+                    settingValueChanged = true;
+                    editorNeedsRedraw = true;
+                }
+            }
+
+            if (editorNeedsRedraw)
+            {
+                drawEditor();
+                editorNeedsRedraw = false;
+            }
+            return;
+        }
+
+        Setting_Indeksmenu =
+            getNavPos_BasedOnEncoder(getEncoderPos(), encoderOrigin, numOfListSetting);
+        if (Setting_PrevIndeksmenu == Setting_Indeksmenu)
+            return;
+
+        const uint8_t previousIndex =
+            (Setting_Indeksmenu + numOfListSetting - 1) % numOfListSetting;
+        const uint8_t nextIndex = (Setting_Indeksmenu + 1) % numOfListSetting;
+        oled.DrawIconMenu(listSetting[Setting_Indeksmenu], listSetting[previousIndex],
+                          listSetting[nextIndex], Setting_Indeksmenu, numOfListSetting,
+                          SettingIconArray);
+        Setting_PrevIndeksmenu = Setting_Indeksmenu;
+        buzzer.playOnceTone(NOTE_A6, 15);
     }
-    preferences.end();
 
-    applySettings();
-}
-
-void handleShortPress(int &encoderOrigin)
-{
-    InputManager::buttonEvents.shortPress = false;
-
-    if (isEditing)
+    void exit()
     {
-        persistCurrentSetting();
+        if (isEditing)
+            persistCurrentSetting();
+
         isEditing = false;
         editorNeedsRedraw = false;
+        settingValueChanged = false;
         Setting_PrevIndeksmenu = 255;
-        encoderOrigin = getEncoderPos();
-        buzzer.playOnceTone(NOTE_G7, 70);
-        return;
+        Setting_Indeksmenu = 255;
+        Setting_activePage = Setting_Page::Volume;
     }
 
-    Setting_Indeksmenu =
-        getNavPos_BasedOnEncoder(getEncoderPos(), encoderOrigin,
-                                 numOfListSetting);
-    Setting_activePage =
-        static_cast<Setting_Page>(Setting_Indeksmenu);
-    isEditing = true;
-    editorNeedsRedraw = true;
-    settingValueChanged = false;
-    editEncoderPosition = getEncoderPos();
-    encoderOrigin = editEncoderPosition;
-    buzzer.playOnceTone(NOTE_G7, 70);
-}
-
-void LaunchSetting(int encoderOrigin)
-{
-    if (isEditing)
+    uint8_t distanceAlertThresholdCm()
     {
-        const int currentPosition = getEncoderPos();
-        const int encoderDelta = currentPosition - editEncoderPosition;
-        if (encoderDelta != 0)
-        {
-            editEncoderPosition = currentPosition;
-            if (adjustSetting(encoderDelta))
-            {
-                settingValueChanged = true;
-                editorNeedsRedraw = true;
-            }
-        }
-
-        if (editorNeedsRedraw)
-        {
-            drawEditor();
-            editorNeedsRedraw = false;
-        }
-        return;
+        return distanceAlertCm;
     }
 
-    Setting_Indeksmenu =
-        getNavPos_BasedOnEncoder(getEncoderPos(), encoderOrigin,
-                                 numOfListSetting);
-    if (Setting_PrevIndeksmenu == Setting_Indeksmenu)
-        return;
+    int8_t distanceCalibrationOffsetCm()
+    {
+        return distanceOffsetCm;
+    }
 
-    const uint8_t previousIndex =
-        (Setting_Indeksmenu + numOfListSetting - 1) % numOfListSetting;
-    const uint8_t nextIndex =
-        (Setting_Indeksmenu + 1) % numOfListSetting;
-    oled.DrawIconMenu(listSetting[Setting_Indeksmenu],
-                      listSetting[previousIndex],
-                      listSetting[nextIndex],
-                      Setting_Indeksmenu,
-                      numOfListSetting,
-                      SettingIconArray);
-    Setting_PrevIndeksmenu = Setting_Indeksmenu;
-    buzzer.playOnceTone(NOTE_A6, 15);
-}
-
-void exit()
-{
-    if (isEditing)
-        persistCurrentSetting();
-
-    isEditing = false;
-    editorNeedsRedraw = false;
-    settingValueChanged = false;
-    Setting_PrevIndeksmenu = 255;
-    Setting_Indeksmenu = 255;
-    Setting_activePage = Setting_Page::Volume;
-}
+    uint32_t displayTimeoutMs()
+    {
+        return TimeoutOptionsMs[timeoutOption];
+    }
 } // namespace Setting

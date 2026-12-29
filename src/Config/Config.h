@@ -1,20 +1,20 @@
 #ifndef CONFIG_H
 #define CONFIG_H
 
-//PIN VAR
+// PIN VAR
 
-//ROTARY
+// ROTARY
 #define PIN_CLK 16
 #define PIN_DT 17
 #define PIN_SW 15
-//BUZZER
+// BUZZER
 #define PIN_BUZZER 12
 
-//BUTTON
+// BUTTON
 
 #define PIN_BUTTON_1 4
 
-//IR
+// IR
 
 #define PIN_IR_RX 14
 #define PIN_IR_TX 13
@@ -24,22 +24,17 @@
 #define Trig 32
 #define Echo 33
 
-//BATTERY
+// BATTERY
 
 #define BATTERY 34
 #define R1 94000
 #define R2 93000
 
-//GENERAL VAR
+// GENERAL VAR
+constexpr uint8_t LOW_BATTERY_WARNING_PERCENT = 15;
 
-constexpr const char *listMenu[] = {
-    "Wifi Scanning",
-    "IR Clone",
-    "Distance",
-    "Settings",
-    "JetVector",
-    "Bluetooth Control"
-};
+constexpr const char *listMenu[] = {"Wifi Scanning", "IR Clone",          "Distance",   "Settings",
+                                    "Game",          "Bluetooth Control", "Diagnostics"};
 
 constexpr int numOfMenu = sizeof(listMenu) / sizeof(listMenu[0]);
 

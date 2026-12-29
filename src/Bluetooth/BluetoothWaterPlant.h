@@ -10,8 +10,7 @@ namespace BluetoothWaterPlant
 {
     constexpr uint8_t XOR_KEY = 0x5A;
     constexpr const char *PAYLOAD = "WATER_PLANT";
-    constexpr uint8_t PAYLOAD_LENGTH =
-        sizeof("WATER_PLANT") - 1;
+    constexpr uint8_t PAYLOAD_LENGTH = sizeof("WATER_PLANT") - 1;
     constexpr char ACTIVE_STATUS[] = "WATERPLANT_ACTIVE";
     constexpr uint8_t CHANNEL = 108;
     constexpr uint8_t PIPE_ADDRESS[6] = "NODE1";
@@ -38,20 +37,20 @@ namespace BluetoothWaterPlant
         switch (message)
         {
         case DisplayMessage::SignalSent:
-            oled.DrawCompactMessagePage("Water Plant", "Signal sent",
-                                        "Waiting for status", "Press: Send Again   Hold: exit");
+            oled.DrawCompactMessagePage("Water Plant", "Signal sent", "Waiting for status",
+                                        "Press: Send Again   Hold: exit");
             break;
         case DisplayMessage::SendFailed:
-            oled.DrawCompactMessagePage("Water Plant", "RF24 send failed",
-                                        "Check module wiring", "Press: Send Again   Hold: exit");
+            oled.DrawCompactMessagePage("Water Plant", "RF24 send failed", "Check module wiring",
+                                        "Press: Send Again   Hold: exit");
             break;
         case DisplayMessage::Active:
-            oled.DrawCompactMessagePage("Water Plant", "Plant is active",
-                                        "Status received", "Press: Send Again   Hold: exit");
+            oled.DrawCompactMessagePage("Water Plant", "Plant is active", "Status received",
+                                        "Press: Send Again   Hold: exit");
             break;
         case DisplayMessage::Timeout:
-            oled.DrawCompactMessagePage("Water Plant", "No status response",
-                                        "Check receiver/radio", "Press: Send Again   Hold: exit");
+            oled.DrawCompactMessagePage("Water Plant", "No status response", "Check receiver/radio",
+                                        "Press: Send Again   Hold: exit");
             break;
         }
     }
@@ -133,9 +132,7 @@ namespace BluetoothWaterPlant
             encryptedPayload[i] = xorEncrypt(PAYLOAD[i]);
         }
 
-        const bool sent =
-            BluetoothJammer::radio.write(
-                encryptedPayload, PAYLOAD_LENGTH);
+        const bool sent = BluetoothJammer::radio.write(encryptedPayload, PAYLOAD_LENGTH);
         BluetoothJammer::radio.startListening();
 
         if (sent)
@@ -165,8 +162,7 @@ namespace BluetoothWaterPlant
 
         while (BluetoothJammer::radio.available())
         {
-            const uint8_t length =
-                BluetoothJammer::radio.getDynamicPayloadSize();
+            const uint8_t length = BluetoothJammer::radio.getDynamicPayloadSize();
             if (length == 0 || length > 32)
             {
                 BluetoothJammer::radio.flush_rx();
@@ -181,8 +177,7 @@ namespace BluetoothWaterPlant
             }
 
             if (length == sizeof(ACTIVE_STATUS) &&
-                std::strcmp(reinterpret_cast<char *>(response),
-                            ACTIVE_STATUS) == 0)
+                std::strcmp(reinterpret_cast<char *>(response), ACTIVE_STATUS) == 0)
             {
                 statusPendingState() = false;
                 Serial.println("[Bluetooth] Water Plant is active");
@@ -192,6 +187,6 @@ namespace BluetoothWaterPlant
 
         return StatusPollResult::Waiting;
     }
-}
+} // namespace BluetoothWaterPlant
 
 #endif

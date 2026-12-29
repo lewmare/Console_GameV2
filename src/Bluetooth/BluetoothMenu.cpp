@@ -8,4 +8,4 @@ namespace BluetoothMenu
     uint8_t selectedIndex = 0;
     uint8_t previousIndex = 0;
     bool active = false;
-}
+} // namespace BluetoothMenu

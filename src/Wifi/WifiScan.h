@@ -64,8 +64,8 @@ namespace WifiScanner
             if (networkCount > 0)
                 buzzer.playOnceTone(1000, 50);
 
-            Serial.printf("[WiFi] Scan complete: %d found, storing %d\n",
-                          totalNetworkCount, networkCount);
+            Serial.printf("[WiFi] Scan complete: %d found, storing %d\n", totalNetworkCount,
+                          networkCount);
         }
         else
         {
@@ -95,8 +95,7 @@ namespace WifiScanner
                 displayHasDrawn = false;
                 scanningPageDrawn = false;
 
-                const int result =
-                    WiFi.scanNetworks(true, true, false, SCAN_DWELL_MS, 0);
+                const int result = WiFi.scanNetworks(true, true, false, SCAN_DWELL_MS, 0);
                 if (result == WIFI_SCAN_RUNNING)
                 {
                     state = State::Scanning;
@@ -174,8 +173,7 @@ namespace WifiScanner
         }
 
         const int selectedNetwork =
-            getNavPos_BasedOnEncoder(getEncoderPos(), encoderOrigin,
-                                     networkCount);
+            getNavPos_BasedOnEncoder(getEncoderPos(), encoderOrigin, networkCount);
         if (displayHasDrawn && lastRenderedNetwork == selectedNetwork)
             return;
 
@@ -184,14 +182,13 @@ namespace WifiScanner
                  signalStrengths[selectedNetwork]);
 
         char accessPointText[20];
-        snprintf(accessPointText, sizeof(accessPointText), "AP %d/%d",
-                 selectedNetwork + 1, totalNetworkCount);
+        snprintf(accessPointText, sizeof(accessPointText), "AP %d/%d", selectedNetwork + 1,
+                 totalNetworkCount);
 
-        oled.DrawMessagePage("Wifi Scan", ssids[selectedNetwork],
-                             accessPointText, signalText);
+        oled.DrawMessagePage("Wifi Scan", ssids[selectedNetwork], accessPointText, signalText);
         displayHasDrawn = true;
         lastRenderedNetwork = selectedNetwork;
     }
-}
+} // namespace WifiScanner
 
 #endif

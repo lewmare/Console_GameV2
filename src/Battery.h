@@ -17,8 +17,7 @@ static inline uint8_t readBattery()
     const uint32_t adcValue = (adcTotal + sampleCount / 2) / sampleCount;
     const uint32_t batteryMilliVolts =
         (static_cast<uint64_t>(adcValue) * 3300 * (R1 + R2)) / (4095ULL * R2);
-    const int32_t measuredPercent =
-        ((static_cast<int32_t>(batteryMilliVolts) - 3000) * 100) / 1200;
+    const int32_t measuredPercent = ((static_cast<int32_t>(batteryMilliVolts) - 3000) * 100) / 1200;
     const uint8_t batteryPercent = constrain(measuredPercent, 0, 100);
 
     static bool isFilterInitialized = false;
