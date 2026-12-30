@@ -130,13 +130,12 @@ namespace DistanceMeasure
             hasBeeped = false;
         }
 
-        if (InputManager::buttonEvents.shortPress && hasValidDistance)
+        if (InputManager::consumeShortPress() && hasValidDistance)
         {
             minimumDistanceCm = latestDistanceCm;
             maximumDistanceCm = latestDistanceCm;
             historyCount = 0;
             nextHistoryIndex = 0;
-            InputManager::buttonEvents.shortPress = false;
             lastRenderedView = 255;
         }
 

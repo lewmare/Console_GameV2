@@ -53,6 +53,12 @@ namespace BluetoothMenu
     {
         if (!active)
         {
+            if (state == BluetoothMenuState::Jammer)
+                return;
+
+            if (!InputManager::consumeShortPress())
+                return;
+
             if (state == BluetoothMenuState::Scan &&
                 (BluetoothScanner::state == BluetoothScanner::State::Done ||
                  BluetoothScanner::state == BluetoothScanner::State::Error))
@@ -62,6 +68,9 @@ namespace BluetoothMenu
             }
             return;
         }
+
+        if (!InputManager::consumeShortPress())
+            return;
 
         switch (selectedIndex)
         {
@@ -77,7 +86,6 @@ namespace BluetoothMenu
         case 1:
             active = false;
             BluetoothJammer::initialize();
-            BluetoothJammer::update(encoderOrigin);
             buzzer.playOnceTone(NOTE_G7, 70);
 
             state = BluetoothMenuState::Jammer;

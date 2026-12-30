@@ -242,7 +242,7 @@ namespace SnakeGame
 
     void handleShortPress()
     {
-        InputManager::buttonEvents.shortPress = false;
+        InputManager::consumeShortPress();
         if (gameOver)
         {
             initialize();

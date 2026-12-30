@@ -16,6 +16,24 @@ namespace InputManager
 
     extern ButtonEvents buttonEvents;
 
+    inline bool consumeShortPress()
+    {
+        if (!buttonEvents.shortPress)
+            return false;
+
+        buttonEvents.shortPress = false;
+        return true;
+    }
+
+    inline bool consumeLongPress()
+    {
+        if (!buttonEvents.longPress)
+            return false;
+
+        buttonEvents.longPress = false;
+        return true;
+    }
+
     class Button
     {
       public:
@@ -36,6 +54,7 @@ namespace InputManager
             rawChangedAt_ = now;
             pressedAt_ = stablePressed_ ? now : 0;
             longPressSent_ = false;
+            suppressEventsUntilRelease_ = false;
         }
 
         ButtonEvents update()
@@ -66,11 +85,13 @@ namespace InputManager
                 else
                 {
                     events.released = true;
-                    events.shortPress = !longPressSent_;
+                    events.shortPress = !longPressSent_ && !suppressEventsUntilRelease_;
+                    suppressEventsUntilRelease_ = false;
                 }
             }
 
-            if (stablePressed_ && !longPressSent_ && now - pressedAt_ >= longPressMs_)
+            if (stablePressed_ && !longPressSent_ && !suppressEventsUntilRelease_ &&
+                now - pressedAt_ >= longPressMs_)
             {
                 longPressSent_ = true;
                 events.longPress = true;
@@ -87,6 +108,12 @@ namespace InputManager
         bool isInitialized() const
         {
             return initialized_;
+        }
+
+        void suppressEventsUntilRelease()
+        {
+            if (stablePressed_)
+                suppressEventsUntilRelease_ = true;
         }
 
         uint8_t pin() const
@@ -107,6 +134,7 @@ namespace InputManager
         bool rawPressed_ = false;
         bool stablePressed_ = false;
         bool longPressSent_ = false;
+        bool suppressEventsUntilRelease_ = false;
         uint32_t debounceMs_ = 25;
         uint32_t longPressMs_ = 1000;
         uint32_t rawChangedAt_ = 0;
@@ -255,11 +283,11 @@ static inline void ButtonUpdate(uint8_t pinButton, void (*callback)() = nullptr,
     }
 
     InputManager::buttonEvents = primaryButton.update();
-    if (InputManager::buttonEvents.shortPress && callback != nullptr)
+    if (callback != nullptr && InputManager::consumeShortPress())
     {
         callback();
     }
-    if (InputManager::buttonEvents.longPress && longPressCallback != nullptr)
+    if (longPressCallback != nullptr && InputManager::consumeLongPress())
     {
         longPressCallback();
     }

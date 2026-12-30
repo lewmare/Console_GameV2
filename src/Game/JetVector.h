@@ -77,14 +77,13 @@ namespace JetVectorGame
     {
         if (jetGameOver)
         {
-            if (!InputManager::buttonEvents.shortPress)
+            if (!InputManager::consumeShortPress())
             {
                 return;
             }
 
             initialize();
             getEncoderDirection();
-            InputManager::buttonEvents.shortPress = false;
         }
 
         bool redraw = false;
@@ -111,7 +110,7 @@ namespace JetVectorGame
             redraw = true;
         }
 
-        if (InputManager::buttonEvents.shortPress && !jetMissileActive)
+        if (InputManager::consumeShortPress() && !jetMissileActive)
         {
             jetMissileActive = true;
             jetMissileY = MissileStartY;

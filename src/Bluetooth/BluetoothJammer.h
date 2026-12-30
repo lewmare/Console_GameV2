@@ -120,7 +120,7 @@ namespace BluetoothJammer
                                                             sizeof(listChannelsTypeDict[0]));
         }
 
-        if (InputManager::buttonEvents.shortPress)
+        if (InputManager::consumeShortPress())
         {
 
             isJammering = !isJammering;

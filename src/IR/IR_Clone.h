@@ -93,7 +93,7 @@ namespace IRClone
         manager.setSlot(selectedProfileIndex);
         menu.onCaptureOrSend = true;
         menu.textDirty = true;
-        InputManager::buttonEvents.shortPress = false;
+        InputManager::consumeShortPress();
         encoderOrigin = getEncoderPos();
         buzzer.playOnceTone(NOTE_G7, 100);
     }
@@ -166,7 +166,7 @@ namespace IRClone
 
         case 1:
         {
-            if (InputManager::buttonEvents.shortPress)
+            if (InputManager::consumeShortPress())
                 manager.beginSend(3);
 
             if (manager.updateSend() == IR_SEND_OK)
@@ -254,7 +254,7 @@ namespace IRClone
 
     inline void handleProfileShortPress(int &encoderOrigin)
     {
-        InputManager::buttonEvents.shortPress = false;
+        InputManager::consumeShortPress();
         profileStatus = "";
         if (!isEditingProfileName)
         {
@@ -284,7 +284,6 @@ namespace IRClone
 
         if (!isEditingProfileName)
         {
-            InputManager::buttonEvents.longPress = false;
             menu.onProfiles = false;
             menu.lastSelectedMenuIndex = -1;
             encoderOrigin = getEncoderPos();
@@ -292,7 +291,6 @@ namespace IRClone
             return true;
         }
 
-        InputManager::buttonEvents.longPress = false;
         while (profileNameDraft[0] != '\0')
         {
             const size_t length = strlen(profileNameDraft);

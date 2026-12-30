@@ -94,7 +94,7 @@ namespace ConsoleLogicDetail
 
     inline void handleGameMenuShortPress()
     {
-        InputManager::buttonEvents.shortPress = false;
+        InputManager::consumeShortPress();
         switch (gameMenuSelectedIndex())
         {
         case 0:
@@ -233,6 +233,7 @@ namespace ConsoleLogicDetail
     {
         if (activePage == Page::Diagnostics)
         {
+            InputManager::consumeShortPress();
             diagnosticBuzzerTested() = true;
             lastRenderedDiagnosticPage() = 255;
             buzzer.playOnceTone(NOTE_G7, 100);
@@ -311,6 +312,9 @@ namespace ConsoleLogicDetail
 
     inline void handleButtonLongPress()
     {
+        if (!InputManager::consumeLongPress())
+            return;
+
         if (activePage == Page::Menu)
             return;
 
@@ -402,6 +406,8 @@ namespace ConsoleLogicDetail
         {
             if (inputActivity)
             {
+                if (InputManager::buttonEvents.pressed)
+                    InputManagerDetail::primaryButton.suppressEventsUntilRelease();
                 oled.setPowerSave(false);
                 screenSleeping = false;
                 lastUserActivityAt = now;

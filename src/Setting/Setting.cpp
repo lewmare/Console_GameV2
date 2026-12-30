@@ -374,7 +374,7 @@ namespace Setting
 
     void handleShortPress(int &encoderOrigin)
     {
-        InputManager::buttonEvents.shortPress = false;
+        InputManager::consumeShortPress();
 
         if (isEditing)
         {
