@@ -8,9 +8,12 @@
 #include "IR/IR_Clone.h"
 #include "DistanceMeasure/Distance.h"
 #include "Game/JetVector.h"
+#include "Game/Pong.h"
 #include "Game/Snake.h"
+#include "Game/Tetris.h"
 #include "Setting/Setting.h"
 #include "Bluetooth/BluetoothMenu.h"
+#include "Wifi/OtaUpdate.h"
 
 namespace ConsoleLogicDetail
 {
@@ -24,9 +27,12 @@ namespace ConsoleLogicDetail
         GameMenu,
         JetVector,
         Snake,
+        Tetris,
+        Pong,
         GameScores,
         BluetoothControl,
-        Diagnostics
+        Diagnostics,
+        OtaUpdate
     };
 
     extern Page activePage;
@@ -60,7 +66,7 @@ namespace ConsoleLogicDetail
 
     inline void drawGameMenu()
     {
-        constexpr const char *items[] = {"JetVector", "Snake", "Score"};
+        constexpr const char *items[] = {"JetVector", "Snake", "Tetris", "Ping Pong", "Score"};
         constexpr uint8_t itemCount = sizeof(items) / sizeof(items[0]);
         const uint8_t selectedIndex = gameMenuSelectedIndex() % itemCount;
         const uint8_t previousIndex = (selectedIndex + itemCount - 1) % itemCount;
@@ -72,7 +78,7 @@ namespace ConsoleLogicDetail
     inline void updateGameMenu()
     {
         getEncoderDirection();
-        constexpr uint8_t itemCount = 3;
+        constexpr uint8_t itemCount = 5;
         const uint8_t selectedIndex =
             getNavPos_BasedOnEncoder(getEncoderPos(), encoderOrigin, itemCount);
         if (selectedIndex == gameMenuPreviousIndex())
@@ -109,6 +115,22 @@ namespace ConsoleLogicDetail
         {
             activePage = Page::Snake;
             SnakeGame::initialize();
+            encoderOrigin = getEncoderPos();
+            getEncoderDirection();
+            return;
+        }
+        case 2:
+        {
+            activePage = Page::Tetris;
+            TetrisGame::initialize();
+            encoderOrigin = getEncoderPos();
+            getEncoderDirection();
+            return;
+        }
+        case 3:
+        {
+            activePage = Page::Pong;
+            PongGame::initialize();
             encoderOrigin = getEncoderPos();
             getEncoderDirection();
             return;
@@ -222,6 +244,8 @@ namespace ConsoleLogicDetail
             Setting::exit();
         else if (activePage == Page::BluetoothControl)
             BluetoothMenu::exit();
+        else if (activePage == Page::OtaUpdate)
+            OtaUpdate::exit();
         buzzer.playOnceTone(NOTE_E6, 100);
         activePage = Page::Menu;
         encoderOrigin = getEncoderPos() - selectedMenuIndex;
@@ -249,6 +273,18 @@ namespace ConsoleLogicDetail
         if (activePage == Page::Snake)
         {
             SnakeGame::handleShortPress();
+            return;
+        }
+
+        if (activePage == Page::Tetris)
+        {
+            TetrisGame::handleShortPress();
+            return;
+        }
+
+        if (activePage == Page::Pong)
+        {
+            PongGame::handleShortPress();
             return;
         }
 
@@ -305,6 +341,10 @@ namespace ConsoleLogicDetail
             lastRenderedDiagnosticPage() = 255;
             diagnosticBuzzerTested() = false;
             break;
+        case 7:
+            activePage = Page::OtaUpdate;
+            OtaUpdate::begin();
+            break;
         default:
             break;
         }
@@ -321,7 +361,8 @@ namespace ConsoleLogicDetail
         if (activePage == Page::IrClone && IRClone::handleProfileLongPress(encoderOrigin))
             return;
 
-        if (activePage == Page::JetVector || activePage == Page::Snake)
+        if (activePage == Page::JetVector || activePage == Page::Snake ||
+            activePage == Page::Tetris || activePage == Page::Pong)
         {
             resetEncoderPos();
             returnToGameMenu();
@@ -455,6 +496,12 @@ namespace ConsoleLogicDetail
         case Page::Snake:
             SnakeGame::update();
             break;
+        case Page::Tetris:
+            TetrisGame::update();
+            break;
+        case Page::Pong:
+            PongGame::update();
+            break;
         case Page::BluetoothControl:
             BluetoothMenu::update(encoderOrigin);
             break;
@@ -464,12 +511,16 @@ namespace ConsoleLogicDetail
         case Page::Diagnostics:
             updateDiagnostics();
             break;
+        case Page::OtaUpdate:
+            OtaUpdate::update();
+            break;
         }
 
         refreshBatteryState();
 
         const uint32_t displayTimeout = Setting::displayTimeoutMs();
-        if (displayTimeout != 0 && now - lastUserActivityAt >= displayTimeout)
+        if (activePage != Page::OtaUpdate && displayTimeout != 0 &&
+            now - lastUserActivityAt >= displayTimeout)
         {
             oled.setPowerSave(true);
             screenSleeping = true;

@@ -2,6 +2,7 @@
 #define JETVECTOR_H
 
 #include "Runtime.h"
+#include "Game/GameSettings.h"
 
 namespace JetVectorGame
 {
@@ -21,7 +22,7 @@ namespace JetVectorGame
     constexpr uint32_t ScoreUpdateIntervalMs = 1000;
     constexpr uint32_t ObstacleDestroyBonusScore = 5;
     constexpr uint8_t MaxJetObstacles = 4;
-    constexpr uint8_t MaxJetDifficulty = 5;
+    constexpr uint8_t MaxJetDifficulty = GameSettings::MaxDifficultyLevel;
     constexpr uint32_t ObstacleSpawnIntervalMs = 1000;
     constexpr uint32_t MinObstacleSpawnIntervalMs = 350;
     constexpr uint32_t ObstacleSpawnReductionPerLevelMs = 170;
@@ -42,7 +43,6 @@ namespace JetVectorGame
     extern uint32_t jetScore;
     extern uint32_t lastScoreUpdateAt;
     extern uint8_t jetDifficulty;
-    extern uint8_t configuredDifficulty;
     extern bool jetGameOver;
 
     void loadHighScores();
@@ -65,7 +65,7 @@ namespace JetVectorGame
             lastObstacleFrameAt[i] = 0;
         }
         jetScore = 0;
-        jetDifficulty = configuredDifficulty;
+        jetDifficulty = GameSettings::difficultyLevel;
         jetGameOver = false;
 
         randomSeed(micros());

@@ -16,15 +16,19 @@ through PlatformIO.
   - **JetVector** - dodge obstacles and fire missiles.
   - **Snake** - steer the snake to collect food; the buzzer sounds when food is
     collected.
+  - **Tetris** - move and rotate falling pieces; completed rows award points.
+  - **Ping Pong** - play against the console's paddle; first to five points wins.
   - **Score** - view the JetVector and Snake leaderboards.
 - **Bluetooth Control** - includes Bluetooth scanning and experimental radio
   features. Use radio features only with authorized devices and in an
   environment where you are permitted to do so.
 - **Water Plant** - a communication option using an nRF24L01+ module; the
   receiver must use a compatible configuration.
-- **Settings** - adjust volume, brightness, JetVector difficulty, distance
+- **Settings** - adjust volume, brightness, difficulty for all games, distance
   alert threshold and calibration, screen timeout, and display theme.
 - **Diagnostics** - check device status, sensors, and input controls.
+- **OTA Update** - upload firmware over a temporary, password-protected WiFi
+  access point using a browser.
 - **Power management** - low-battery warnings, automatic dimming, and screen
   timeout.
 
@@ -65,6 +69,11 @@ voltage on GPIO 34 stays within the board's input limits.
   resume, or restart after a game over.
 - In JetVector, rotate the encoder to move the ship and press the button to fire
   a missile.
+- In Tetris, rotate the encoder to move pieces left or right and press the
+  button to rotate. Press to restart after a game over.
+- In Ping Pong, rotate the encoder to move your paddle and press the button to
+  serve or restart after a game.
+- Hold the button in any game to return to the Game menu.
 
 Page-specific instructions are also shown on the OLED.
 
@@ -99,6 +108,29 @@ pio device monitor -b 115200 --port /dev/ttyUSB0
 ```
 
 On Windows, replace the example port with the appropriate COM port.
+
+### Updating firmware over WiFi
+
+The first firmware using the OTA partition layout must be uploaded over USB.
+Before building, copy `include/OtaSecrets.example.h` to
+`include/OtaSecrets.h` and replace `CHANGEIT` with your own alphanumeric
+password containing 8-63 characters. `OtaSecrets.h` is ignored by Git and
+must not be committed. The firmware will refuse to start OTA while the
+placeholder is unchanged.
+
+After the first USB upload, select **OTA Update** from the console menu,
+connect to the WiFi network shown on the OLED using your configured password,
+then open `http://192.168.4.1`. The browser displays upload progress. Upload:
+
+```text
+.pio/build/esp32doit-devkit-v1/firmware.bin
+```
+
+The console reboots automatically after a successful update. The temporary
+access point is disabled when leaving the OTA screen. The upload uses HTTP
+without TLS; only use OTA in a trusted, physically controlled area. The OTA
+layout uses two firmware slots; its SPIFFS partition is smaller than the
+previous layout.
 
 ## Data storage
 

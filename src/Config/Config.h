@@ -34,7 +34,8 @@
 constexpr uint8_t LOW_BATTERY_WARNING_PERCENT = 15;
 
 constexpr const char *listMenu[] = {"Wifi Scanning", "IR Clone",          "Distance",   "Settings",
-                                    "Game",          "Bluetooth Control", "Diagnostics"};
+                                    "Game",          "Bluetooth Control", "Diagnostics",
+                                    "OTA Update"};
 
 constexpr int numOfMenu = sizeof(listMenu) / sizeof(listMenu[0]);
 

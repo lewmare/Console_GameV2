@@ -3,12 +3,14 @@
 #include <Preferences.h>
 #include <cstring>
 
+#include "Game/GameSettings.h"
+
 namespace SnakeGame
 {
     namespace
     {
         constexpr uint8_t BoardWidth = 32;
-        constexpr uint8_t BoardHeight = 9;
+        constexpr uint8_t BoardHeight = 15;
         constexpr uint16_t BoardCellCount = BoardWidth * BoardHeight;
         constexpr uint32_t InitialMoveIntervalMs = 180;
         constexpr uint32_t MinimumMoveIntervalMs = 70;
@@ -28,12 +30,23 @@ namespace SnakeGame
         uint32_t score = 0;
         uint32_t nextMoveAt = 0;
         uint32_t moveIntervalMs = InitialMoveIntervalMs;
+        uint8_t activeDifficulty = 1;
         Direction direction = Direction::Right;
         bool paused = false;
         bool gameOver = false;
         bool needsRedraw = true;
         uint32_t highScores[MaxHighScores] = {};
         bool highScoresLoaded = false;
+
+        uint32_t initialMoveInterval()
+        {
+            return InitialMoveIntervalMs - (activeDifficulty - 1) * 20;
+        }
+
+        uint32_t minimumMoveInterval()
+        {
+            return MinimumMoveIntervalMs - (activeDifficulty - 1) * 5;
+        }
 
         void loadHighScores()
         {
@@ -200,10 +213,12 @@ namespace SnakeGame
                 ++length;
                 ++score;
                 buzzer.playOnceTone(NOTE_C6, 100);
-                moveIntervalMs =
-                    score * SpeedUpPerFoodMs >= InitialMoveIntervalMs - MinimumMoveIntervalMs
-                        ? MinimumMoveIntervalMs
-                        : InitialMoveIntervalMs - score * SpeedUpPerFoodMs;
+                const uint32_t initialInterval = initialMoveInterval();
+                const uint32_t minimumInterval = minimumMoveInterval();
+                const uint32_t speedReduction = score * SpeedUpPerFoodMs;
+                moveIntervalMs = speedReduction >= initialInterval - minimumInterval
+                                     ? minimumInterval
+                                     : initialInterval - speedReduction;
             }
 
             for (uint16_t i = length - 1; i > 0; --i)
@@ -232,7 +247,8 @@ namespace SnakeGame
         direction = Direction::Right;
         paused = false;
         gameOver = false;
-        moveIntervalMs = InitialMoveIntervalMs;
+        activeDifficulty = GameSettings::difficultyLevel;
+        moveIntervalMs = initialMoveInterval();
         randomSeed(micros());
         nextMoveAt = millis() + moveIntervalMs;
         needsRedraw = true;

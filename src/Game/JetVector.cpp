@@ -25,7 +25,6 @@ namespace JetVectorGame
     uint32_t jetScore = 0;
     uint32_t lastScoreUpdateAt = 0;
     uint8_t jetDifficulty = 1;
-    uint8_t configuredDifficulty = 1;
     bool jetGameOver = false;
 
     void loadHighScores()

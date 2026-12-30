@@ -2,6 +2,7 @@
 
 #include <Preferences.h>
 
+#include "Game/GameSettings.h"
 #include "Game/JetVector.h"
 #include "IR/IR_Clone.h"
 
@@ -53,7 +54,7 @@ namespace Setting
             buzzer.setVolume(volumePercent);
             oled.setBrightness(brightnessPercent);
             oled.setInverted(displayInverted);
-            JetVectorGame::configuredDifficulty = difficultyLevel;
+            GameSettings::difficultyLevel = difficultyLevel;
         }
 
         void drawEditor()
@@ -234,12 +235,12 @@ namespace Setting
                 adjustedValue = difficultyLevel + encoderDelta;
                 if (adjustedValue < 1)
                     adjustedValue = 1;
-                if (adjustedValue > JetVectorGame::MaxJetDifficulty)
-                    adjustedValue = JetVectorGame::MaxJetDifficulty;
+                if (adjustedValue > GameSettings::MaxDifficultyLevel)
+                    adjustedValue = GameSettings::MaxDifficultyLevel;
                 if (adjustedValue == difficultyLevel)
                     return false;
                 difficultyLevel = static_cast<uint8_t>(adjustedValue);
-                JetVectorGame::configuredDifficulty = difficultyLevel;
+                GameSettings::difficultyLevel = difficultyLevel;
                 return true;
 
             case Setting_Page::DistanceAlert:
@@ -315,7 +316,7 @@ namespace Setting
         volumePercent = loadPercent(preferences, "volume", DefaultVolume);
         brightnessPercent = loadPercent(preferences, "brightness", DefaultBrightness);
         const uint8_t storedDifficulty = preferences.getUChar("difficulty", DefaultDifficulty);
-        if (storedDifficulty < 1 || storedDifficulty > JetVectorGame::MaxJetDifficulty)
+        if (storedDifficulty < 1 || storedDifficulty > GameSettings::MaxDifficultyLevel)
         {
             Serial.println("[Setting] Invalid difficulty; using default");
         }

@@ -195,6 +195,40 @@ class OLEDManager
             });
     }
 
+    void DrawOtaProgressPage(const char *title, const char *apName, const char *status,
+                             uint8_t percent)
+    {
+        if (percent > 100)
+            percent = 100;
+
+        invalidateAnimCache();
+        renderFrame(
+            [this, title, apName, status, percent]()
+            {
+                drawlineTitle(title);
+                _u8g2.setFont(u8g2_font_6x10_tf);
+                _u8g2.drawStr(FindCenter(_u8g2.getStrWidth(apName)), 30, apName);
+
+                _u8g2.setFont(u8g2_font_4x6_tr);
+                _u8g2.drawStr(1, 39, status);
+
+                constexpr uint8_t barX = 4;
+                constexpr uint8_t barY = 43;
+                constexpr uint8_t barWidth = 120;
+                constexpr uint8_t barHeight = 10;
+                _u8g2.drawFrame(barX, barY, barWidth, barHeight);
+                const uint8_t fillWidth =
+                    percent == 0 ? 0 : (percent * (barWidth - 4) + 50) / 100;
+                if (fillWidth > 0)
+                    _u8g2.drawBox(barX + 2, barY + 2, fillWidth, barHeight - 4);
+
+                char percentText[8];
+                snprintf(percentText, sizeof(percentText), "%u%%", percent);
+                _u8g2.setFont(u8g2_font_6x10_tf);
+                _u8g2.drawStr(FindCenter(_u8g2.getStrWidth(percentText), 128), 62, percentText);
+            });
+    }
+
     void DrawDistanceHistory(const uint16_t *samples, uint8_t sampleCount,
                              uint16_t alertThresholdCm, uint16_t maxDistanceCm,
                              uint16_t currentDistanceCm)
@@ -390,21 +424,18 @@ class OLEDManager
         renderFrame(
             [this, segments, length, food, score, paused, gameOver]()
             {
-                drawlineTitle("Snake");
-                _u8g2.drawFrame(0, 15, 128, 38);
-
                 for (uint16_t i = 0; i < length; ++i)
                 {
                     const uint16_t cell = segments[i];
                     const int x = (cell % 32) * 4;
-                    const int y = 16 + (cell / 32) * 4;
+                    const int y = 1 + (cell / 32) * 4;
                     if (i == 0)
                         _u8g2.drawBox(x, y, 4, 4);
                     else
                         _u8g2.drawBox(x + 1, y + 1, 2, 2);
                 }
 
-                _u8g2.drawDisc((food % 32) * 4 + 2, 16 + (food / 32) * 4 + 2, 1);
+                _u8g2.drawDisc((food % 32) * 4 + 2, 1 + (food / 32) * 4 + 2, 1);
                 _u8g2.setFont(u8g2_font_4x6_tr);
                 char status[36];
                 snprintf(status, sizeof(status), "Score:%lu Rot:turn Btn:pause",
@@ -419,6 +450,108 @@ class OLEDManager
                     _u8g2.drawStr(FindCenter(_u8g2.getStrWidth(title)), 32, title);
                     const char *hint = gameOver ? "Press: retry Hold: back" : "Press: continue";
                     _u8g2.drawStr(FindCenter(_u8g2.getStrWidth(hint)), 40, hint);
+                    _u8g2.setDrawColor(1);
+                }
+            });
+    }
+
+    void DrawTetrisScene(const uint16_t *board, const uint8_t *pieceRows, int8_t pieceX,
+                         int8_t pieceY, uint32_t score, uint16_t lines, bool gameOver)
+    {
+        if (board == nullptr || pieceRows == nullptr)
+            return;
+
+        renderFrame(
+            [this, board, pieceRows, pieceX, pieceY, score, lines, gameOver]()
+            {
+                constexpr uint8_t boardWidth = 10;
+                constexpr uint8_t boardHeight = 18;
+                constexpr uint8_t cellWidth = 8;
+                constexpr uint8_t cellHeight = 3;
+                constexpr uint8_t boardX = 1;
+                constexpr uint8_t boardY = 1;
+
+                for (uint8_t row = 0; row < boardHeight; ++row)
+                {
+                    for (uint8_t column = 0; column < boardWidth; ++column)
+                    {
+                        if ((board[row] & (1u << column)) != 0)
+                            _u8g2.drawBox(boardX + column * cellWidth, boardY + row * cellHeight,
+                                          cellWidth - 1, cellHeight - 1);
+                    }
+                }
+
+                for (int8_t row = 0; row < 4; ++row)
+                {
+                    for (int8_t column = 0; column < 4; ++column)
+                    {
+                        const int8_t x = pieceX + column;
+                        const int8_t y = pieceY + row;
+                        if ((pieceRows[row] & (1u << column)) != 0 && x >= 0 &&
+                            x < boardWidth && y >= 0 && y < boardHeight)
+                        {
+                            _u8g2.drawBox(boardX + x * cellWidth, boardY + y * cellHeight,
+                                          cellWidth - 1, cellHeight - 1);
+                        }
+                    }
+                }
+
+                _u8g2.setFont(u8g2_font_4x6_tr);
+                char scoreText[20];
+                char linesText[20];
+                snprintf(scoreText, sizeof(scoreText), "Score:%lu",
+                         static_cast<unsigned long>(score));
+                snprintf(linesText, sizeof(linesText), "Lines:%u",
+                         static_cast<unsigned int>(lines));
+                _u8g2.drawStr(86, 14, scoreText);
+                _u8g2.drawStr(86, 25, linesText);
+                _u8g2.drawStr(86, 41, "Rot: button");
+                _u8g2.drawStr(86, 51, "Hold: back");
+
+                if (gameOver)
+                {
+                    _u8g2.drawBox(16, 22, 88, 20);
+                    _u8g2.setDrawColor(0);
+                    _u8g2.setFont(u8g2_font_4x6_tr);
+                    _u8g2.drawStr(45, 30, "GAME OVER");
+                    _u8g2.drawStr(36, 38, "Press: retry");
+                    _u8g2.setDrawColor(1);
+                }
+            });
+    }
+
+    void DrawPongScene(uint8_t playerPaddleY, uint8_t opponentPaddleY, uint8_t ballX,
+                       uint8_t ballY, uint8_t playerScore, uint8_t opponentScore, bool servePending,
+                       bool gameOver)
+    {
+        renderFrame(
+            [this, playerPaddleY, opponentPaddleY, ballX, ballY, playerScore, opponentScore,
+             servePending, gameOver]()
+            {
+                for (uint8_t y = 14; y < 61; y += 6)
+                    _u8g2.drawVLine(63, y, 3);
+
+                _u8g2.drawBox(5, playerPaddleY, 2, 12);
+                _u8g2.drawBox(121, opponentPaddleY, 2, 12);
+                _u8g2.drawDisc(ballX, ballY, 2);
+
+                _u8g2.setFont(u8g2_font_4x6_tr);
+                char scoreText[12];
+                snprintf(scoreText, sizeof(scoreText), "%u - %u",
+                         static_cast<unsigned int>(playerScore),
+                         static_cast<unsigned int>(opponentScore));
+                _u8g2.drawStr(57, 10, scoreText);
+                _u8g2.drawStr(3, 63, "Rot: move  Press: serve  Hold: back");
+
+                if (servePending || gameOver)
+                {
+                    _u8g2.drawBox(22, 29, 84, 16);
+                    _u8g2.setDrawColor(0);
+                    _u8g2.setFont(u8g2_font_4x6_tr);
+                    const char *title = gameOver ? "GAME OVER" : "READY TO SERVE";
+                    _u8g2.drawStr(FindCenter(_u8g2.getStrWidth(title)), 37, title);
+                    if (gameOver)
+                        _u8g2.drawStr(35, 43, "Press: retry");
                     _u8g2.setDrawColor(1);
                 }
             });
