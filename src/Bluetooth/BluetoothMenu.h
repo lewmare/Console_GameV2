@@ -4,11 +4,12 @@
 #include "Bluetooth/BluetoothScan.h"
 #include "Bluetooth/BluetoothJammer.h"
 #include "Bluetooth/BluetoothWaterPlant.h"
+#include "Bluetooth/BluetoothScannerSpectrum.h"
 
 namespace BluetoothMenu
 {
     constexpr const char *listMenu[] = {"Bluetooth Scan", "Bluetooth Jammer", "Water Plant",
-                                        "Unnamed 3"};
+                                        "Spectrum Scan"};
 
     constexpr uint8_t numOfMenu = sizeof(listMenu) / sizeof(listMenu[0]);
 
@@ -16,7 +17,8 @@ namespace BluetoothMenu
     {
         Idle,
         Scan,
-        Jammer
+        Jammer,
+        Spectrum
     };
 
     extern BluetoothMenuState state;
@@ -46,6 +48,7 @@ namespace BluetoothMenu
         BluetoothWaterPlant::reset();
         BluetoothScanner::reset();
         BluetoothJammer::reset();
+        BluetoothScannerSpectrum::reset();
         state = BluetoothMenuState::Idle;
     }
 
@@ -107,6 +110,12 @@ namespace BluetoothMenu
             }
             return;
         }
+        case 3:
+            active = false;
+            BluetoothScannerSpectrum::enter();
+            buzzer.playOnceTone(NOTE_G7, 70);
+            state = BluetoothMenuState::Spectrum;
+            return;
         default:
             buzzer.playOnceTone(NOTE_C5, 100);
             return;
@@ -163,6 +172,10 @@ namespace BluetoothMenu
             case BluetoothMenuState::Jammer:
                 BluetoothJammer::update(encoderOrigin);
                 BluetoothJammer::drawJammerPage();
+                break;
+            case BluetoothMenuState::Spectrum:
+                BluetoothScannerSpectrum::update();
+                BluetoothScannerSpectrum::drawPage();
                 break;
             default:
                 break;

@@ -283,6 +283,48 @@ class OLEDManager
             });
     }
 
+    void DrawSpectrum(const uint8_t *values, const uint8_t *peaks, uint8_t count)
+    {
+        if (values == nullptr || peaks == nullptr || count == 0)
+            return;
+
+        invalidateAnimCache();
+        renderFrame(
+            [this, values, peaks, count]()
+            {
+
+                // Draw axes
+                _u8g2.drawVLine(2, 20, 40);  // Y-axis
+                _u8g2.drawHLine(2, 60, 125); // X-axis
+
+                // Labels
+                _u8g2.setFont(u8g2_font_4x6_tr);
+                _u8g2.drawStr(0, 18, "Pwr");
+                _u8g2.drawStr(80, 18, "2.4-2.5GHz");
+
+                for (uint8_t i = 0; i < count && i < 122; ++i)
+                {
+                    // Current value bar (max 5 samples -> 38 pixels)
+                    if (values[i] > 0)
+                    {
+                        uint8_t barHeight = (values[i] * 38) / 5;
+                        if (barHeight > 38)
+                            barHeight = 38;
+                        _u8g2.drawVLine(3 + i, 60 - barHeight, barHeight);
+                    }
+
+                    // Peak value dot
+                    if (peaks[i] > 0)
+                    {
+                        uint8_t peakY = 60 - (peaks[i] * 38) / 5;
+                        if (peakY < 22)
+                            peakY = 22;
+                        _u8g2.drawPixel(3 + i, peakY);
+                    }
+                }
+            });
+    }
+
     void DrawMassagePageWithAnim(const char *line1, const char *hint, BitmapAnim &anime)
     {
         if (_isSleeping)
