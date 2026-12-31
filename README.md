@@ -151,7 +151,8 @@ will delete this data.
 
 ```text
 src/
-  Bluetooth/       Menus, scanning, and radio features
+  App/             Application controller and page navigation
+  Bluetooth/       Bluetooth menus and scanning features
   Config/          Pins and general configuration
   Display/         OLED renderer and bitmap assets
   DistanceMeasure/ Distance sensor reading and display
@@ -160,7 +161,7 @@ src/
   Input/           Rotary encoder and buttons
   Setting/         Settings and configuration storage
   Wifi/            WiFi network scanning
-  Logic.h          Application pages and menu navigation
+  NRF24/           nRF24 radio manager and radio features
   main.cpp         Arduino setup and loop
 ```
 

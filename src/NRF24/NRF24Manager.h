@@ -8,12 +8,14 @@
 
 namespace NRF24Manager
 {
-    extern SPIClass *sp;
     extern RF24 radio;
     extern bool ready;
 
     bool begin();
     void deinit();
+    bool configureJammer();
+    bool configureSpectrum();
+    bool configureWaterPlant(uint8_t channel, const uint8_t address[5]);
 }
 
 #endif

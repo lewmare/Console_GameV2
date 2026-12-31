@@ -1,7 +1,12 @@
 #include <Arduino.h>
 #include <WiFi.h>
 
-#include "Logic.h"
+#include "Runtime.h"
+#include "Battery.h"
+#include "Setting/Setting.h"
+#include "IR/IR_Clone.h"
+#include "DistanceMeasure/Distance.h"
+#include "App/ConsoleController.h"
 
 BuzzerEngine buzzer;
 OLEDManager oled;
@@ -54,5 +59,5 @@ void setup()
 void loop()
 {
     buzzer.update();
-    ConsoleLogic();
+    ConsoleController::run();
 }
