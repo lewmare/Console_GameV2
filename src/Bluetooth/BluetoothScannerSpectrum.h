@@ -1,7 +1,7 @@
 #ifndef BLUETOOTH_SCANNER_SPECTRUM_H
 #define BLUETOOTH_SCANNER_SPECTRUM_H
 
-#include "Bluetooth/BluetoothJammer.h"
+#include "NRF24/NRF24Manager.h"
 #include "Runtime.h"
 
 namespace BluetoothScannerSpectrum
@@ -30,12 +30,12 @@ namespace BluetoothScannerSpectrum
 
     inline void enter()
     {
-        BluetoothJammer::nrfSPIDeinit();
-        if (BluetoothJammer::nrfSPIInit())
+        NRF24Manager::deinit();
+        if (NRF24Manager::begin())
         {
-            BluetoothJammer::radio.stopListening();
-            BluetoothJammer::radio.setDataRate(RF24_1MBPS);
-            BluetoothJammer::radio.setPALevel(RF24_PA_MIN);
+            NRF24Manager::radio.stopListening();
+            NRF24Manager::radio.setDataRate(RF24_1MBPS);
+            NRF24Manager::radio.setPALevel(RF24_PA_MIN);
             activeState() = true;
             memset(currentValues(), 0, SCAN_CHANNELS);
             memset(peakValues(), 0, SCAN_CHANNELS);
@@ -45,27 +45,27 @@ namespace BluetoothScannerSpectrum
     inline void reset()
     {
         activeState() = false;
-        BluetoothJammer::nrfSPIDeinit();
+        NRF24Manager::deinit();
     }
 
     inline void update()
     {
-        if (!activeState() || !BluetoothJammer::nrfReady) return;
+        if (!activeState() || !NRF24Manager::ready) return;
 
         for (uint8_t i = 0; i < SCAN_CHANNELS; ++i)
         {
-            BluetoothJammer::radio.setChannel(i);
-            BluetoothJammer::radio.startListening();
+            NRF24Manager::radio.setChannel(i);
+            NRF24Manager::radio.startListening();
             
             uint8_t count = 0;
             for (uint8_t s = 0; s < SAMPLES_PER_CHANNEL; ++s)
             {
-                if (BluetoothJammer::radio.testRPD())
+                if (NRF24Manager::radio.testRPD())
                     count++;
                 delayMicroseconds(100);
             }
             
-            BluetoothJammer::radio.stopListening();
+            NRF24Manager::radio.stopListening();
             
             currentValues()[i] = count;
             if (count > peakValues()[i]) peakValues()[i] = count;

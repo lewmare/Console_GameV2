@@ -1,20 +1,22 @@
 #ifndef BLUETOOTHJAMMER_H
 #define BLUETOOTHJAMMER_H
 
-#include <RF24.h>
 #include <BLEDevice.h>
 
 #include "Runtime.h"
+#include "NRF24/NRF24Manager.h"
 
 namespace BluetoothJammer
 {
 
-    extern SPIClass *sp;
-    extern RF24 radio;
+    // Backward-compatible aliases kept for existing radio features.
+    // New code should use NRF24Manager directly.
+    extern SPIClass *&sp;
+    extern RF24 &radio;
 
     extern bool isJammering;
     extern bool previousJammerState;
-    extern bool nrfReady;
+    extern bool &nrfReady;
 
     extern uint8_t i;
     extern uint8_t ptr_hop;
@@ -43,18 +45,16 @@ namespace BluetoothJammer
         }
     }
 
+    inline void nrfSPIDeinit()
+    {
+        NRF24Manager::deinit();
+    }
+
     inline bool nrfSPIInit()
     {
-        nrfReady = false;
-        if (sp == nullptr)
-            sp = new SPIClass(VSPI);
-
-        sp->begin(PIN_NRF_SPI_SCK, PIN_NRF_SPI_MISO, PIN_NRF_SPI_MOSI, PIN_NRF_CSN);
-        if (!radio.begin(sp))
-        {
-            Serial.println("[Bluetooth] Failed to initialize RF24 module");
+        nrfSPIDeinit();
+        if (!NRF24Manager::begin())
             return false;
-        }
 
         radio.setAutoAck(false);
         radio.stopListening();
@@ -66,23 +66,6 @@ namespace BluetoothJammer
         radio.setCRCLength(RF24_CRC_DISABLED);
         nrfReady = true;
         return true;
-    }
-
-    inline void nrfSPIDeinit()
-    {
-        if (nrfReady)
-        {
-            radio.stopConstCarrier();
-            radio.powerDown();
-        }
-
-        if (sp != nullptr)
-        {
-            sp->end();
-            delete sp;
-            sp = nullptr;
-        }
-        nrfReady = false;
     }
 
     inline void reset()

@@ -4,7 +4,7 @@
 #include <RF24.h>
 #include <cstring>
 
-#include "Bluetooth/BluetoothJammer.h"
+#include "NRF24/NRF24Manager.h"
 
 namespace BluetoothWaterPlant
 {
@@ -78,29 +78,24 @@ namespace BluetoothWaterPlant
         if (initializedState())
             return true;
 
-        BluetoothJammer::nrfSPIDeinit();
-        BluetoothJammer::sp = new SPIClass(VSPI);
-        BluetoothJammer::sp->begin(PIN_NRF_SPI_SCK, PIN_NRF_SPI_MISO, PIN_NRF_SPI_MOSI,
-                                   PIN_NRF_CSN);
-
-        if (!BluetoothJammer::radio.begin(BluetoothJammer::sp))
+        NRF24Manager::deinit();
+        if (!NRF24Manager::begin())
         {
             Serial.println("[Bluetooth] Failed to initialize RF24");
             return false;
         }
 
-        BluetoothJammer::radio.stopListening();
-        BluetoothJammer::radio.setChannel(CHANNEL);
-        BluetoothJammer::radio.setAddressWidth(5);
-        BluetoothJammer::radio.openWritingPipe(PIPE_ADDRESS);
-        BluetoothJammer::radio.openReadingPipe(1, PIPE_ADDRESS);
-        BluetoothJammer::radio.enableDynamicPayloads();
-        BluetoothJammer::radio.setAutoAck(true);
-        BluetoothJammer::radio.setPALevel(RF24_PA_LOW);
-        BluetoothJammer::radio.setDataRate(RF24_1MBPS);
-        BluetoothJammer::radio.setCRCLength(RF24_CRC_16);
+        NRF24Manager::radio.stopListening();
+        NRF24Manager::radio.setChannel(CHANNEL);
+        NRF24Manager::radio.setAddressWidth(5);
+        NRF24Manager::radio.openWritingPipe(PIPE_ADDRESS);
+        NRF24Manager::radio.openReadingPipe(1, PIPE_ADDRESS);
+        NRF24Manager::radio.enableDynamicPayloads();
+        NRF24Manager::radio.setAutoAck(true);
+        NRF24Manager::radio.setPALevel(RF24_PA_LOW);
+        NRF24Manager::radio.setDataRate(RF24_1MBPS);
+        NRF24Manager::radio.setCRCLength(RF24_CRC_16);
 
-        BluetoothJammer::nrfReady = true;
         initializedState() = true;
         Serial.printf("[Bluetooth] RF24 ready, channel %u\n", CHANNEL);
         return true;
@@ -127,15 +122,15 @@ namespace BluetoothWaterPlant
         if (!begin())
             return 0;
 
-        BluetoothJammer::radio.stopListening();
+        NRF24Manager::radio.stopListening();
         uint8_t encryptedPayload[PAYLOAD_LENGTH];
         for (uint8_t i = 0; i < PAYLOAD_LENGTH; ++i)
         {
             encryptedPayload[i] = xorEncrypt(PAYLOAD[i]);
         }
 
-        const bool sent = BluetoothJammer::radio.write(encryptedPayload, PAYLOAD_LENGTH);
-        BluetoothJammer::radio.startListening();
+        const bool sent = NRF24Manager::radio.write(encryptedPayload, PAYLOAD_LENGTH);
+        NRF24Manager::radio.startListening();
 
         if (sent)
         {
@@ -162,17 +157,17 @@ namespace BluetoothWaterPlant
             return StatusPollResult::Timeout;
         }
 
-        while (BluetoothJammer::radio.available())
+        while (NRF24Manager::radio.available())
         {
-            const uint8_t length = BluetoothJammer::radio.getDynamicPayloadSize();
+            const uint8_t length = NRF24Manager::radio.getDynamicPayloadSize();
             if (length == 0 || length > 32)
             {
-                BluetoothJammer::radio.flush_rx();
+                NRF24Manager::radio.flush_rx();
                 continue;
             }
 
             uint8_t response[33] = {};
-            BluetoothJammer::radio.read(response, length);
+            NRF24Manager::radio.read(response, length);
             for (uint8_t i = 0; i < length; ++i)
             {
                 response[i] ^= XOR_KEY;
