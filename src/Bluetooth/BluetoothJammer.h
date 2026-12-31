@@ -14,6 +14,7 @@ namespace BluetoothJammer
 
     extern bool isJammering;
     extern bool previousJammerState;
+    extern bool nrfReady;
 
     extern uint8_t i;
     extern uint8_t ptr_hop;
@@ -42,28 +43,38 @@ namespace BluetoothJammer
         }
     }
 
-    inline void nrfSPIInit()
+    inline bool nrfSPIInit()
     {
-        sp = new SPIClass(VSPI);
+        nrfReady = false;
+        if (sp == nullptr)
+            sp = new SPIClass(VSPI);
+
         sp->begin();
-        if (radio.begin(sp))
+        if (!radio.begin(sp))
         {
-            radio.setAutoAck(false);
-            radio.stopListening();
-            radio.setRetries(0, 0);
-            radio.setPayloadSize(31);
-            radio.setAddressWidth(4);
-            radio.setPALevel(RF24_PA_MAX, true);
-            radio.setDataRate(RF24_2MBPS);
-            radio.setCRCLength(RF24_CRC_DISABLED);
-            radio.startConstCarrier(RF24_PA_MAX, i);
+            Serial.println("[Bluetooth] Failed to initialize RF24 module");
+            return false;
         }
+
+        radio.setAutoAck(false);
+        radio.stopListening();
+        radio.setRetries(0, 0);
+        radio.setPayloadSize(31);
+        radio.setAddressWidth(4);
+        radio.setPALevel(RF24_PA_MAX, true);
+        radio.setDataRate(RF24_2MBPS);
+        radio.setCRCLength(RF24_CRC_DISABLED);
+        nrfReady = true;
+        return true;
     }
 
     inline void nrfSPIDeinit()
     {
-        radio.stopConstCarrier();
-        radio.powerDown();
+        if (nrfReady)
+        {
+            radio.stopConstCarrier();
+            radio.powerDown();
+        }
 
         if (sp != nullptr)
         {
@@ -71,6 +82,7 @@ namespace BluetoothJammer
             delete sp;
             sp = nullptr;
         }
+        nrfReady = false;
     }
 
     inline void reset()
@@ -88,12 +100,20 @@ namespace BluetoothJammer
     {
 
         Serial.println("[Bluetooth] Initializing Bluetooth Jammer...");
+        nrfSPIDeinit();
         deinitBLE();
         nrfSPIInit();
 
-        isJammering = true;
+        isJammering = nrfReady;
 
-        oled.DrawMessagePage("Bluetooth Jammer", "BLE", "Press: stop jamming", "Hold: exit");
+        if (nrfReady)
+        {
+            radio.startConstCarrier(RF24_PA_MAX, i);
+            oled.DrawMessagePage("Bluetooth Jammer", "BLE", "Press: stop jamming", "Hold: exit");
+        }
+        else
+            oled.DrawMessagePage("Bluetooth Jammer", "RF24 not ready", "Check wiring",
+                                 "Hold: exit");
     }
 
     inline void adjustAndSweepChannels()
@@ -107,7 +127,7 @@ namespace BluetoothJammer
     inline void update(uint8_t encoderOrigin)
     {
 
-        if (isJammering)
+        if (isJammering && nrfReady)
         {
             adjustAndSweepChannels();
             ptr_hop = (ptr_hop + 1) % listChannelsTypeDict[IndexChannelType].size;
@@ -123,7 +143,21 @@ namespace BluetoothJammer
         if (InputManager::consumeShortPress())
         {
 
-            isJammering = !isJammering;
+            if (!nrfReady)
+            {
+                nrfSPIDeinit();
+                nrfReady = nrfSPIInit();
+            }
+
+            if (nrfReady)
+            {
+                isJammering = !isJammering;
+                if (isJammering)
+                    radio.startConstCarrier(RF24_PA_MAX, i);
+                else
+                    radio.stopConstCarrier();
+            }
+
             Serial.println(isJammering ? "[Bluetooth] Jammer started"
                                        : "[Bluetooth] Jammer stopped");
             Serial.println(listChannelsTypeDict[IndexChannelType].key);

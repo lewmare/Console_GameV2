@@ -23,6 +23,7 @@ namespace OtaUpdate
         bool uploadInProgress = false;
         uint8_t uploadPercent = 0;
         bool pageNeedsRedraw = false;
+        size_t otaPartitionSize = 0;
 
         constexpr char UploadPage[] =
             "<!doctype html><html><head><meta name='viewport' "
@@ -143,18 +144,34 @@ namespace OtaUpdate
                     markUploadFailed("Unexpected upload field");
                     return;
                 }
-                if (!Update.begin(UPDATE_SIZE_UNKNOWN, U_FLASH))
+
                 {
-                    markUploadFailed("Could not start firmware update");
-                    return;
+                    otaPartitionSize = ESP.getFreeSketchSpace();
+                    if (otaPartitionSize < 64 * 1024)
+                    {
+                        markUploadFailed("OTA partition is unavailable or too small");
+                        return;
+                    }
+                    if (!Update.begin(otaPartitionSize, U_FLASH))
+                    {
+                        markUploadFailed("Could not start firmware update");
+                        return;
+                    }
                 }
                 setStatus("Receiving firmware...");
-                Serial.printf("[OTA] Receiving %s\n", upload.filename.c_str());
+                Serial.printf("[OTA] Receiving %s (%u bytes available)\n",
+                              upload.filename.c_str(),
+                              static_cast<unsigned int>(otaPartitionSize));
                 break;
 
             case UPLOAD_FILE_WRITE:
                 if (uploadFailed)
                     return;
+                if (otaPartitionSize != 0 && upload.totalSize > otaPartitionSize)
+                {
+                    markUploadFailed("Firmware is larger than OTA partition");
+                    return;
+                }
                 if (Update.write(upload.buf, upload.currentSize) != upload.currentSize)
                     markUploadFailed("Could not write firmware data");
                 else
@@ -164,6 +181,16 @@ namespace OtaUpdate
             case UPLOAD_FILE_END:
                 if (uploadFailed)
                     return;
+                if (upload.totalSize < 64 * 1024)
+                {
+                    markUploadFailed("Firmware file is too small");
+                    return;
+                }
+                if (otaPartitionSize != 0 && upload.totalSize > otaPartitionSize)
+                {
+                    markUploadFailed("Firmware is larger than OTA partition");
+                    return;
+                }
                 if (Update.end(true))
                 {
                     uploadFinished = true;
@@ -276,6 +303,9 @@ namespace OtaUpdate
 
     void exit()
     {
+        if (Update.isRunning() && !uploadFinished)
+            Update.abort();
+
         if (serverStarted)
         {
             webServer.stop();

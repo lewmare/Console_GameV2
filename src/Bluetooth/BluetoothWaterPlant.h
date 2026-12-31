@@ -99,6 +99,7 @@ namespace BluetoothWaterPlant
         BluetoothJammer::radio.setDataRate(RF24_1MBPS);
         BluetoothJammer::radio.setCRCLength(RF24_CRC_16);
 
+        BluetoothJammer::nrfReady = true;
         initializedState() = true;
         Serial.printf("[Bluetooth] RF24 ready, channel %u\n", CHANNEL);
         return true;

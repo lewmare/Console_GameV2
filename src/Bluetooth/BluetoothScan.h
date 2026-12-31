@@ -57,6 +57,12 @@ namespace BluetoothScanner
     extern bool initialized;
     extern portMUX_TYPE resultsMux;
 
+    inline int &lastRenderedDeviceState()
+    {
+        static int value = -1;
+        return value;
+    }
+
     inline bool isScanning()
     {
         const State currentState = state;
@@ -408,8 +414,7 @@ namespace BluetoothScanner
         }
 
         const int selectedDevice = getNavPos_BasedOnEncoder(getEncoderPos(), encoderOrigin, count);
-        static int lastRenderedDevice = -1;
-        if (displayHasDrawn && lastRenderedDevice == selectedDevice)
+        if (displayHasDrawn && lastRenderedDeviceState() == selectedDevice)
             return;
 
         char displayName[16];
@@ -432,7 +437,7 @@ namespace BluetoothScanner
 
         oled.DrawMessagePage("Bluetooth Scan", displayName, signalText, deviceText);
         displayHasDrawn = true;
-        lastRenderedDevice = selectedDevice;
+        lastRenderedDeviceState() = selectedDevice;
     }
 
     inline void reset()
@@ -449,11 +454,19 @@ namespace BluetoothScanner
         else if (previousState == State::ScanningClassic)
             esp_bt_gap_cancel_discovery();
 
+        if (BLEDevice::getInitialized())
+            BLEDevice::deinit(true);
+
+        bleScan = nullptr;
+        initialized = false;
+
         portENTER_CRITICAL(&resultsMux);
         memset(devices, 0, sizeof(devices));
         deviceCount = 0;
         portEXIT_CRITICAL(&resultsMux);
         displayHasDrawn = false;
+
+        lastRenderedDeviceState() = -1;
     }
 } // namespace BluetoothScanner
 
