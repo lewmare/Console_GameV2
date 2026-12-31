@@ -16,20 +16,20 @@ namespace DistanceMeasure
 
     inline void begin()
     {
-        pinMode(Trig, OUTPUT);
-        pinMode(Echo, INPUT);
-        digitalWrite(Trig, LOW);
+        pinMode(PIN_ULTRASONIC_TRIG, OUTPUT);
+        pinMode(PIN_ULTRASONIC_ECHO, INPUT);
+        digitalWrite(PIN_ULTRASONIC_TRIG, LOW);
     }
 
     inline bool readDistanceCm(float &distanceCm)
     {
-        digitalWrite(Trig, LOW);
+        digitalWrite(PIN_ULTRASONIC_TRIG, LOW);
         delayMicroseconds(2);
-        digitalWrite(Trig, HIGH);
+        digitalWrite(PIN_ULTRASONIC_TRIG, HIGH);
         delayMicroseconds(10);
-        digitalWrite(Trig, LOW);
+        digitalWrite(PIN_ULTRASONIC_TRIG, LOW);
 
-        const unsigned long echoDuration = pulseIn(Echo, HIGH, ECHO_TIMEOUT_US);
+        const unsigned long echoDuration = pulseIn(PIN_ULTRASONIC_ECHO, HIGH, ECHO_TIMEOUT_US);
         if (echoDuration == 0)
         {
             return false;

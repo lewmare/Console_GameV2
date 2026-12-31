@@ -80,7 +80,8 @@ namespace BluetoothWaterPlant
 
         BluetoothJammer::nrfSPIDeinit();
         BluetoothJammer::sp = new SPIClass(VSPI);
-        BluetoothJammer::sp->begin();
+        BluetoothJammer::sp->begin(PIN_NRF_SPI_SCK, PIN_NRF_SPI_MISO, PIN_NRF_SPI_MOSI,
+                                   PIN_NRF_CSN);
 
         if (!BluetoothJammer::radio.begin(BluetoothJammer::sp))
         {

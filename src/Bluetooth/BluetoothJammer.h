@@ -49,7 +49,7 @@ namespace BluetoothJammer
         if (sp == nullptr)
             sp = new SPIClass(VSPI);
 
-        sp->begin();
+        sp->begin(PIN_NRF_SPI_SCK, PIN_NRF_SPI_MISO, PIN_NRF_SPI_MOSI, PIN_NRF_CSN);
         if (!radio.begin(sp))
         {
             Serial.println("[Bluetooth] Failed to initialize RF24 module");

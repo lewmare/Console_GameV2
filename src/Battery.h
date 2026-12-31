@@ -10,7 +10,7 @@ static inline uint8_t readBattery()
 
     for (uint8_t sample = 0; sample < sampleCount; ++sample)
     {
-        adcTotal += analogRead(BATTERY);
+        adcTotal += analogRead(PIN_BATTERY_ADC);
         delay(2);
     }
 

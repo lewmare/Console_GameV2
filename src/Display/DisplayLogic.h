@@ -93,10 +93,14 @@ class OLEDManager
     }
 
   public:
-    OLEDManager() : _u8g2(U8G2_R0, /* reset=*/U8X8_PIN_NONE) {}
+    OLEDManager()
+        : _u8g2(U8G2_R0, /* reset=*/U8X8_PIN_NONE, PIN_I2C_SCL, PIN_I2C_SDA)
+    {
+    }
 
     void begin()
     {
+        _u8g2.setI2CAddress(OLED_I2C_ADDRESS << 1);
         _u8g2.begin();
         _u8g2.setBusClock(800000);
         _frameCacheValid = false;
